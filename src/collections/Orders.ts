@@ -13,7 +13,7 @@ const afterChangeHook: CollectionAfterChangeHook = async ({
     payload.sendEmail({
       to: doc.user.email,
       subject: "Orden de compra",
-      from: "non-reply@balystiendas.com",
+      from: "non-reply@inverloan.com",
       html: NewOrden({
         orderN: doc.number,
         name: doc.user.name,
@@ -26,7 +26,7 @@ const afterChangeHook: CollectionAfterChangeHook = async ({
     payload.sendEmail({
       to: "balystodoenuno@gmail.com",
       subject: "Orden de compra",
-      from: "non-reply@balystiendas.com",
+      from: "non-reply@inverloan.com",
       html: NewOrderForAdmin({ order: doc.number }),
     });
   }

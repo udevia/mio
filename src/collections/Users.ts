@@ -13,7 +13,7 @@ const afterChangeHook: CollectionAfterChangeHook = async ({
     payload.sendEmail({
       to: doc.email,
       subject: "Bienvenido a Tiendas Balys",
-      from: "non-reply@balystiendas.com",
+      from: "non-reply@inverloan.com",
       html: NewUser(doc.name),
     });
   }

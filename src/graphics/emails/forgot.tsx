@@ -120,7 +120,7 @@ export const ForgotPassword = ({ req, token, user }): any => {
           <tr>
             <td style="padding-right: 0px;padding-left: 0px;" align="center">
               
-              <img align="center" border="0" src="https://www.app-xyz.balystiendas.com/media/SIN-FONDO-LOGO-BALYS.jpg" alt="unlayer" title="unlayer" style="outline: none;text-decoration: none;-ms-interpolation-mode: bicubic;clear: both;display: inline-block !important;border: none;height: auto;float: none;width: 100%;max-width: 500px;" width="500"/>
+              <img align="center" border="0" src="app-xyz.inverloan.com/media/SIN-FONDO-LOGO-BALYS.jpg" alt="unlayer" title="unlayer" style="outline: none;text-decoration: none;-ms-interpolation-mode: bicubic;clear: both;display: inline-block !important;border: none;height: auto;float: none;width: 100%;max-width: 500px;" width="500"/>
               
             </td>
           </tr>
@@ -206,8 +206,8 @@ export const ForgotPassword = ({ req, token, user }): any => {
                 
           <!--[if mso]><style>.v-button {background: transparent !important;}</style><![endif]-->
         <div align="center">
-          <!--[if mso]><v:roundrect xmlns:v="urn:schemas-microsoft-com:vml" xmlns:w="urn:schemas-microsoft-com:office:word" href="https://balystiendas.com/" style="height:62px; v-text-anchor:middle; width:398px;" arcsize="32.5%"  stroke="f" fillcolor="#082dec"><w:anchorlock/><center style="color:#FFFFFF;font-family:arial,helvetica,sans-serif;"><![endif]-->  
-            <a href="https://balystiendas.com/nueva-contrasena?token=${token}" target="_blank" class="v-button" style="box-sizing: border-box;display: inline-block;font-family:arial,helvetica,sans-serif;text-decoration: none;-webkit-text-size-adjust: none;text-align: center;color: #FFFFFF; background-color: #082dec; border-radius: 20px;-webkit-border-radius: 20px; -moz-border-radius: 20px; width:83%; max-width:100%; overflow-wrap: break-word; word-break: break-word; word-wrap:break-word; mso-border-alt: none;font-family: 'Montserrat',sans-serif; font-size: 31px;">
+          <!--[if mso]><v:roundrect xmlns:v="urn:schemas-microsoft-com:vml" xmlns:w="urn:schemas-microsoft-com:office:word" href="https://inverloan.com/" style="height:62px; v-text-anchor:middle; width:398px;" arcsize="32.5%"  stroke="f" fillcolor="#082dec"><w:anchorlock/><center style="color:#FFFFFF;font-family:arial,helvetica,sans-serif;"><![endif]-->  
+            <a href="https://inverloan.com/nueva-contrasena?token=${token}" target="_blank" class="v-button" style="box-sizing: border-box;display: inline-block;font-family:arial,helvetica,sans-serif;text-decoration: none;-webkit-text-size-adjust: none;text-align: center;color: #FFFFFF; background-color: #082dec; border-radius: 20px;-webkit-border-radius: 20px; -moz-border-radius: 20px; width:83%; max-width:100%; overflow-wrap: break-word; word-break: break-word; word-wrap:break-word; mso-border-alt: none;font-family: 'Montserrat',sans-serif; font-size: 31px;">
               <span style="display:block;padding:9px 20px 10px;line-height:140%;"><span style="line-height: 46.2px;">Cambiar Contraseña</span></span>
             </a>
           <!--[if mso]></center></v:roundrect><![endif]-->
