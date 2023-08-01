@@ -40,6 +40,7 @@ export default buildConfig({
     "http://adonai.inverloan.com/",
     "http://adonai.inverloan.com",
     "https://www.adonai.inverloan.com",
+    process.env.PAYLOAD_URL,
   ],
   csrf: [
     "http://localhost:8000",
@@ -50,6 +51,7 @@ export default buildConfig({
     "http://adonai.inverloan.com/",
     "http://adonai.inverloan.com",
     "https://www.adonai.inverloan.com",
+    process.env.PAYLOAD_URL,
   ],
   rateLimit: {
     trustProxy: true,
