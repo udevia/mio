@@ -34,9 +34,6 @@ export default buildConfig({
   },
   cors: [
     "http://localhost:8080",
-    "localhost:8080",
-    "localhost:8080/",
-    "http://localhost:8080/",
     "https://inverloan.com",
     "https://inverloan.com/",
     "https://adonai.inverloan.com",
