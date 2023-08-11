@@ -33,7 +33,7 @@ export default buildConfig({
     },
   },
   cors: [
-    "http://localhost:8000",
+    "http://localhost:8080",
     "https://inverloan.com",
     "https://inverloan.com/",
     "https://adonai.inverloan.com",
@@ -42,7 +42,7 @@ export default buildConfig({
     "https://www.adonai.inverloan.com",
   ],
   csrf: [
-    "http://localhost:8000",
+    "http://localhost:8080",
     "https://inverloan.com",
     "https://inverloan.com/",
     "http://localhost:3000",
