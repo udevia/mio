@@ -27,14 +27,14 @@ const Pages: CollectionConfig = {
       type: "relationship",
       relationTo: "productos",
       name: "relatedProducts",
-      label: "Productos relacionados",
+      label: "Productos destacados",
       hasMany: true,
     },
     {
       type: "relationship",
       relationTo: "categorias",
       name: "relatedCategories",
-      label: "Categorias relacionadas",
+      label: "Categorias destacadas",
       hasMany: true,
     },
     {

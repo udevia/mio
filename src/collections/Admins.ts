@@ -12,7 +12,7 @@ const afterChangeHook: CollectionAfterChangeHook = async ({
   if (operation == "create") {
     payload.sendEmail({
       to: doc.email,
-      subject: "Bienvenido a Tiendas Balys",
+      subject: "Bienvenido a Inversiones Loan",
       from: "non-reply@inverloan.com",
       html: NewUser(doc.name),
     });

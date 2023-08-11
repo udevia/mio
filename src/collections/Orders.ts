@@ -24,7 +24,7 @@ const afterChangeHook: CollectionAfterChangeHook = async ({
       }),
     });
     payload.sendEmail({
-      to: "balystodoenuno@gmail.com",
+      to: "sistenas.loan@gmail.com",
       subject: "Orden de compra",
       from: "non-reply@inverloan.com",
       html: NewOrderForAdmin({ order: doc.number }),

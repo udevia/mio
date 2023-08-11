@@ -21,7 +21,7 @@ payload.init({
     process.env.MJ_APIKEY_PUBLIC && process.env.MJ_APIKEY_PUBLIC
       ? {
           fromAddress: "non-reply@inverloan.com",
-          fromName: "Balys Tiendas",
+          fromName: "Inversiones Loan",
           transport: nodemailer.createTransport(
             mailjetTransport({
               host: "in-v3.mailjet.com",
