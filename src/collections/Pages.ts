@@ -38,10 +38,19 @@ const Pages: CollectionConfig = {
       hasMany: true,
     },
     {
+      type: "array",
       name: "mainBanner",
-      label: "Imagen destacada",
-      type: "upload",
-      relationTo: "media",
+      label: "Carrusel de imagenes destacadas",
+      minRows: 0,
+      maxRows: 4,
+      fields: [
+        {
+          name: "banners",
+          type: "upload",
+          label: "Imagen destacada",
+          relationTo: "media",
+        },
+      ],
     },
     {
       type: "array",
