@@ -36,6 +36,7 @@ export default buildConfig({
     "http://localhost:8080",
     "https://inverloan.com",
     "https://inverloan.com/",
+    "http://localhost:3000",
     "https://adonai.inverloan.com",
     "http://adonai.inverloan.com/",
     "http://adonai.inverloan.com",
