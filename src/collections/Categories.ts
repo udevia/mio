@@ -43,7 +43,7 @@ const Categories: CollectionConfig = {
     {
       type: "relationship",
       relationTo: "categorias",
-      name: "subcategories",
+      name: "children",
       label: "Subcategorias",
       hasMany: true,
     },
