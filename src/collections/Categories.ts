@@ -41,10 +41,18 @@ const Categories: CollectionConfig = {
       defaultValue: false,
     },
     {
-      name: "usedByArticles",
       type: "relationship",
-      relationTo: "productos",
+      relationTo: "categorias",
+      name: "subcategories",
+      label: "Subcategorias",
       hasMany: true,
+    },
+    {
+      name: "icon",
+      label: "Icono de la categoria",
+      type: "upload",
+      relationTo: "media",
+      required: false,
     },
   ],
 };
