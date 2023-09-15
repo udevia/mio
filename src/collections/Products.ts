@@ -34,6 +34,15 @@ const Examples: CollectionConfig = {
       },
     },
     {
+      name: "code",
+      label: "Codigo interno",
+      type: "text",
+      required: true,
+      admin: {
+        position: "sidebar",
+      },
+    },
+    {
       name: "slug",
       type: "text",
       unique: true,
