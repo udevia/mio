@@ -137,7 +137,6 @@ const Orders: CollectionConfig = {
       admin: { position: "sidebar" },
       type: "array",
       label: "Productos",
-      maxRows: 6,
       minRows: 1,
       required: true,
       fields: [
