@@ -25,6 +25,12 @@ const Examples: CollectionConfig = {
       required: true,
     },
     {
+      name: "featured",
+      label: "Producto destacado",
+      type: "checkbox",
+      required: false,
+    },
+    {
       name: "sku",
       label: "SKU",
       type: "text",
