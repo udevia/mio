@@ -68,8 +68,8 @@ const Examples: CollectionConfig = {
     {
       name: "tax",
       label: "Impuesto",
-      type: "text",
-      defaultValue: "16",
+      type: "number",
+      defaultValue: 16,
       required: false,
     },
     {
