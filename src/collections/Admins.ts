@@ -22,6 +22,7 @@ const afterChangeHook: CollectionAfterChangeHook = async ({
 const Admins: CollectionConfig = {
   slug: "admins",
   auth: {
+    useAPIKey: true,
     forgotPassword: {
       generateEmailHTML: ({ req, token, user }) =>
         ForgotPassword({ req, token, user }),
