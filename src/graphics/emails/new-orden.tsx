@@ -124,9 +124,6 @@ export const NewOrden = ({
           </tr>
         </table>
         <p>
-          Tu pedido se enviará en los próximos días.
-        </p>
-        <p>
           ¡Gracias por comprar en Inversiones Loan!
         </p>
       </div>
