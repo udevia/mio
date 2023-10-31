@@ -1,7 +1,79 @@
 export const NewUser = (name: string) => {
-  return (
-    "<body class=' clean-body u_body'  style=' margin:0;padding:0;-webkit-text-size-adjust:100%;background-color:#c2e0f4;color:#000' ><!--[if IE]><div class=' ie-container' ><![endif]--><!--[if mso]><div class=' mso-container' ><![endif]--><table id=' u_body'  style=' border-collapse:collapse;table-layout:fixed;border-spacing:0;mso-table-lspace:0;mso-table-rspace:0;vertical-align:top;min-width:320px;Margin:0 auto;background-color:#c2e0f4;width:100%'  cellpadding=' 0'  cellspacing=' 0' ><tbody><tr style=' vertical-align:top' ><td style=' word-break:break-word;border-collapse:collapse!important;vertical-align:top' ><!--[if (mso)|(IE)]><table width=' 100%'  cellpadding=' 0'  cellspacing=' 0' ><tr><td style=' background-color:#c2e0f4' ><![endif]--><div class=' u-row-container'  style=' padding:0;background-color:transparent' ><div class=' u-row'  style=' Margin:0 auto;min-width:320px;max-width:500px;overflow-wrap:break-word;word-wrap:break-word;word-break:break-word;background-color:transparent' ><div style=' border-collapse:collapse;display:table;width:100%;height:100%;background-color:transparent' ><!--[if (mso)|(IE)]><table width=' 100%'  cellpadding=' 0'  cellspacing=' 0' ><tr><td style=' padding:0;background-color:transparent' ><table cellpadding=' 0'  cellspacing=' 0'  style=' width:500px' ><tr style=' background-color:transparent' ><![endif]--><!--[if (mso)|(IE)]><td width=' 500'  style=' background-color:#fff;width:500px;padding:80px 0 0;border-top:0 solid transparent;border-left:0 solid transparent;border-right:0 solid transparent;border-bottom:0 solid transparent'  valign=' top' ><![endif]--><div class=' u-col u-col-100'  style=' max-width:320px;min-width:500px;display:table-cell;vertical-align:top' ><div style=' background-color:#fff;height:100%;width:100%!important' ><!--[if (!mso)&(!IE)]><!--><div style=' box-sizing:border-box;height:100%;padding:80px 0 0;border-top:0 solid transparent;border-left:0 solid transparent;border-right:0 solid transparent;border-bottom:0 solid transparent' ><!--<![endif]--><table style=' font-family:arial,helvetica,sans-serif'  role=' presentation'  cellpadding=' 0'  cellspacing=' 0'  width=' 100%' ><tbody><tr><td style=' overflow-wrap:break-word;word-break:break-word;padding:0;font-family:arial,helvetica,sans-serif' ><table width=' 100%'  cellpadding=' 0'  cellspacing=' 0' ><tr><td style=' padding-right:0;padding-left:0' ><img src='app-xyz.inverloan.com/media/SIN-FONDO-LOGO-BALYS.jpg'  alt=' unlayer'  title=' unlayer'  style=' outline:0;text-decoration:none;-ms-interpolation-mode:bicubic;clear:both;display:inline-block!important;border:none;height:auto;float:none;width:100%;max-width:500px'  width=' 500' ></td></tr></table></td></tr></tbody></table><!--[if (!mso)&(!IE)]><!--></div><!--<![endif]--></div></div><!--[if (mso)|(IE)]><![endif]--><!--[if (mso)|(IE)]><![endif]--></div></div></div><div class=' u-row-container'  style=' padding:0;background-color:transparent' ><div class=' u-row'  style=' Margin:0 auto;min-width:320px;max-width:500px;overflow-wrap:break-word;word-wrap:break-word;word-break:break-word;background-color:transparent' ><div style=' border-collapse:collapse;display:table;width:100%;height:100%;background-color:transparent' ><!--[if (mso)|(IE)]><table width=' 100%'  cellpadding=' 0'  cellspacing=' 0' ><tr><td style=' padding:0;background-color:transparent' ><table cellpadding=' 0'  cellspacing=' 0'  style=' width:500px' ><tr style=' background-color:transparent' ><![endif]--><!--[if (mso)|(IE)]><td width=' 500'  style=' background-color:#eef3ff;width:500px;padding:50px 10px;border-top:0 solid transparent;border-left:0 solid transparent;border-right:0 solid transparent;border-bottom:0 solid transparent;border-radius:0;-webkit-border-radius:0;-moz-border-radius:0'  valign=' top' ><![endif]--><div class=' u-col u-col-100'  style=' max-width:320px;min-width:500px;display:table-cell;vertical-align:top' ><div style=' background-color:#eef3ff;height:100%;width:100%!important;border-radius:0;-webkit-border-radius:0;-moz-border-radius:0' ><!--[if (!mso)&(!IE)]><!--><div style=' box-sizing:border-box;height:100%;padding:50px 10px;border-top:0 solid transparent;border-left:0 solid transparent;border-right:0 solid transparent;border-bottom:0 solid transparent;border-radius:0;-webkit-border-radius:0;-moz-border-radius:0' ><!--<![endif]--><table style=' font-family:arial,helvetica,sans-serif'  role=' presentation'  cellpadding=' 0'  cellspacing=' 0'  width=' 100%' ><tbody><tr><td style=' overflow-wrap:break-word;word-break:break-word;padding:10px;font-family:arial,helvetica,sans-serif' ><h1 style=' margin:0;line-height:140%;text-align:center;word-wrap:break-word;font-family:Bitter;font-size:22px;font-weight:400' >¡FELICIDADES, " +
-    name +
-    "!</h1></td></tr></tbody></table><table style=' font-family:arial,helvetica,sans-serif'  role=' presentation'  cellpadding=' 0'  cellspacing=' 0'  width=' 100%' ><tbody><tr><td style=' overflow-wrap:break-word;word-break:break-word;padding:10px;font-family:arial,helvetica,sans-serif' ><div><p style=' line-height:140%' >Tu cuenta ha sido registrada exitosamente.</p><p style=' line-height:140%' >Haz clic en el siguiente botón y ya podrás disfrutar de todos los beneficios de comprar enInversiones Loan.</p><p style=' line-height:140%' >¡Gracias por confiar en nosotros!</p><p style=' line-height:140%' ><strong>'Cásate conmigo'</strong></p></div></td></tr></tbody></table><!--[if (!mso)&(!IE)]><!--></div><!--<![endif]--></div></div><!--[if (mso)|(IE)]><![endif]--><!--[if (mso)|(IE)]><![endif]--></div></div></div><div class=' u-row-container'  style=' padding:0;background-color:transparent' ><div class=' u-row'  style=' Margin:0 auto;min-width:320px;max-width:500px;overflow-wrap:break-word;word-wrap:break-word;word-break:break-word;background-color:transparent' ><div style=' border-collapse:collapse;display:table;width:100%;height:100%;background-color:transparent' ><!--[if (mso)|(IE)]><table width=' 100%'  cellpadding=' 0'  cellspacing=' 0' ><tr><td style=' padding:0;background-color:transparent' ><table cellpadding=' 0'  cellspacing=' 0'  style=' width:500px' ><tr style=' background-color:transparent' ><![endif]--><!--[if (mso)|(IE)]><td width=' 500'  style=' background-color:#fff;width:500px;padding:50px 0;border-top:0 solid transparent;border-left:0 solid transparent;border-right:0 solid transparent;border-bottom:0 solid transparent;border-radius:0;-webkit-border-radius:0;-moz-border-radius:0'  valign=' top' ><![endif]--><div class=' u-col u-col-100'  style=' max-width:320px;min-width:500px;display:table-cell;vertical-align:top' ><div style=' background-color:#fff;height:100%;width:100%!important;border-radius:0;-webkit-border-radius:0;-moz-border-radius:0' ><!--[if (!mso)&(!IE)]><!--><div style=' box-sizing:border-box;height:100%;padding:50px 0;border-top:0 solid transparent;border-left:0 solid transparent;border-right:0 solid transparent;border-bottom:0 solid transparent;border-radius:0;-webkit-border-radius:0;-moz-border-radius:0' ><!--<![endif]--><table style=' font-family:arial,helvetica,sans-serif'  role=' presentation'  cellpadding=' 0'  cellspacing=' 0'  width=' 100%' ><tbody><tr><td style=' overflow-wrap:break-word;word-break:break-word;padding:10px 50px;font-family:arial,helvetica,sans-serif' ><h1 style=' margin:0;line-height:140%;text-align:center;word-wrap:break-word;font-family:Bitter;font-size:22px;font-weight:400' ><a rel=' noopener'  href=' https://inverloan.com/'  target=' _blank' >Descarga nuestra APP desde las tiendas oficiales</a></h1></td></tr></tbody></table><table style=' font-family:arial,helvetica,sans-serif'  role=' presentation'  cellpadding=' 0'  cellspacing=' 0'  width=' 100%' ><tbody><tr><td style=' overflow-wrap:break-word;word-break:break-word;padding:10px;font-family:arial,helvetica,sans-serif' ><!--[if mso]><style>.v-button{background:0 0!important}</style><![endif]--><div><!--[if mso]><v:roundrect xmlns:v=' urn:schemas-microsoft-com:vml'  xmlns:w=' urn:schemas-microsoft-com:office:word'  href=' https://inverloan.com'  style=' height:37px;v-text-anchor:middle;width:264px'  arcsize=' 54%'  stroke=' f'  fillcolor=' #000000' ><w:anchorlock><center style=' color:#fff;font-family:arial,helvetica,sans-serif' ><![endif]--><a href=' https://inverloan.com'  target=' _blank'  class=' v-button'  style='margin-left:auto;margin-right:auto;box-sizing:border-box;display:inline-block;font-family:arial,helvetica,sans-serif;text-decoration:none;-webkit-text-size-adjust:none;text-align:center;color:#fff;background-color:#000;border-radius:20px;-webkit-border-radius:20px;-moz-border-radius:20px;width:55%;max-width:100%;overflow-wrap:break-word;word-break:break-word;word-wrap:break-word;mso-border-alt:none' ><span style=' display:block;padding:10px 20px;line-height:120%' ><span style=' line-height:16.8px' >IR AL SITIO WEB<br></span></span></a><!--[if mso]><![endif]--></div></td></tr></tbody></table><!--[if (!mso)&(!IE)]><!--></div><!--<![endif]--></div></div><!--[if (mso)|(IE)]><![endif]--><!--[if (mso)|(IE)]><![endif]--></div></div></div><div class=' u-row-container'  style=' padding:0;background-color:transparent' ><div class=' u-row'  style=' Margin:0 auto;min-width:320px;max-width:500px;overflow-wrap:break-word;word-wrap:break-word;word-break:break-word;background-color:transparent' ><div style=' border-collapse:collapse;display:table;width:100%;height:100%;background-color:transparent' ><!--[if (mso)|(IE)]><table width=' 100%'  cellpadding=' 0'  cellspacing=' 0' ><tr><td style=' padding:0;background-color:transparent' ><table cellpadding=' 0'  cellspacing=' 0'  style=' width:500px' ><tr style=' background-color:transparent' ><![endif]--><!--[if (mso)|(IE)]><td width=' 500'  style=' background-color:#fff;width:500px;padding:0;border-top:0 solid transparent;border-left:0 solid transparent;border-right:0 solid transparent;border-bottom:0 solid transparent;border-radius:0;-webkit-border-radius:0;-moz-border-radius:0'  valign=' top' ><![endif]--><div class=' u-col u-col-100'  style=' max-width:320px;min-width:500px;display:table-cell;vertical-align:top' ><div style=' background-color:#fff;height:100%;width:100%!important;border-radius:0;-webkit-border-radius:0;-moz-border-radius:0' ><!--[if (!mso)&(!IE)]><!--><div style=' box-sizing:border-box;height:100%;padding:0;border-top:0 solid transparent;border-left:0 solid transparent;border-right:0 solid transparent;border-bottom:0 solid transparent;border-radius:0;-webkit-border-radius:0;-moz-border-radius:0' ><!--<![endif]--><table style=' font-family:arial,helvetica,sans-serif'  role=' presentation'  cellpadding=' 0'  cellspacing=' 0'  width=' 100%' ><tbody><tr><td style=' overflow-wrap:break-word;word-break:break-word;padding:10px;font-family:arial,helvetica,sans-serif' ><div><div style=' display:table;max-width:36px' ><!--[if (mso)|(IE)]><table width=' 36'  cellpadding=' 0'  cellspacing=' 0' ><tr><td style=' border-collapse:collapse' ><table width=' 100%'  cellpadding=' 0'  cellspacing=' 0'  style=' border-collapse:collapse;mso-table-lspace:0;mso-table-rspace:0;width:36px' ><tr><![endif]--><!--[if (mso)|(IE)]><td width=' 32'  style=' width:32px;padding-right:0'  valign=' top' ><![endif]--><table cellspacing=' 0'  cellpadding=' 0'  width=' 32'  height=' 32'  style=' width:32px!important;height:32px!important;display:inline-block;border-collapse:collapse;table-layout:fixed;border-spacing:0;mso-table-lspace:0;mso-table-rspace:0;vertical-align:top;margin-right:0' ><tbody><tr style=' vertical-align:top' ><td valign=' middle'  style=' word-break:break-word;border-collapse:collapse!important;vertical-align:top' >/td></tr></tbody></table><!--[if (mso)|(IE)]><![endif]--><!--[if (mso)|(IE)]><![endif]--></div></div></td></tr></tbody></table><table style=' font-family:arial,helvetica,sans-serif'  role=' presentation'  cellpadding=' 0'  cellspacing=' 0'  width=' 100%' ><tbody><tr><td style=' overflow-wrap:break-word;word-break:break-word;padding:10px;font-family:arial,helvetica,sans-serif' ><div style=' font-size:14px;line-height:140%;text-align:center;word-wrap:break-word' ><p style=' line-height:140%' ><a rel=' noopener'  href=' https://goo.gl/maps/91TsVG3RGKt5R3Lr5'  target=' _blank' >NUESTRA UBICACIÓN</a></p></div></td></tr></tbody></table><!--[if (!mso)&(!IE)]><!--></div><!--<![endif]--></div></div><!--[if (mso)|(IE)]><![endif]--><!--[if (mso)|(IE)]><![endif]--></div></div></div><!--[if (mso)|(IE)]><![endif]--></td></tr></tbody></table><!--[if mso]><![endif]--><!--[if IE]><![endif]--></body>"
-  );
+  return `<!DOCTYPE html>
+  <html lang="es">
+  <head>
+    <meta charset="UTF-8">
+    <title>Inversiones Loan: ¡Bienvenido!</title>
+    <style>
+      .data {
+        background-color: #013fb8;
+        font-family: sans-serif;
+        font-size: 16px;
+        line-height: 1.5;
+        color: #fff;
+        padding: 30px;
+      }
+  
+      .contenedor {
+        margin: 30px auto;
+        width: 500px;
+        background-color: #fff;
+        padding: 20px;
+      }
+  
+      h1 {
+        font-size: 24px;
+        font-weight: bold;
+        margin-top: 0;
+        color: black;
+      }
+  
+      p {
+        margin-bottom: 10px;
+        color: black;
+      }
+  
+      .boton {
+        background-color: #013fb8;
+        color: white;
+        padding: 10px 20px;
+        border-radius: 5px;
+        text-decoration: none;
+        cursor: pointer;
+      }
+  
+      img {
+        width: 170px;
+        background-color: white;
+        margin-right: auto;
+        margin-left: auto;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="data">
+        <div class="contenedor">
+        <img src="https://adonai.inverloan.com/media/LOGO-TRANSPARENTE.webp" alt="Logo Inversiones Loan">
+        <h1>¡Bienvenido, ${name}!</h1>
+        <p>
+          Gracias por registrarte en Inversiones Loan. Estamos felices de tenerte como parte de nuestra comunidad.
+        </p>
+        <p>
+          En Inversiones Loan te ofrecemos una amplia gama de productos para la comida y el hogar. Contamos con una selección de los mejores productos de las marcas más reconocidas.
+        </p>
+        <p>
+          Para empezar, te invitamos a explorar nuestra plataforma. En la sección "Inicio" encontrarás información sobre nuestros productos y servicios. También puedes visitar nuestra sección "Ofertas" para encontrar las mejores promociones.
+        </p>
+        <p>
+          Si tienes alguna pregunta, no dudes en contactarnos. Nuestro equipo de atención al cliente está disponible para ayudarte.
+        </p>
+        <p>
+          ¡Te deseamos muchas compras felices en Inversiones Loan!
+        </p>
+        <a href="https://www.inverloan.com/" class="boton">Visitar la web</a>
+      </div>
+    </div>
+  </body>
+  </html>
+  `;
 };

@@ -43,6 +43,8 @@ export default buildConfig({
     "https://www.adonai.inverloan.com",
     "https://front.inverloan.com",
     "https://www.front.inverloan.com",
+    "https://localhost:8000",
+    "http://localhost:8000",
   ],
   csrf: [
     "http://localhost:8080",
@@ -55,6 +57,8 @@ export default buildConfig({
     "https://www.adonai.inverloan.com",
     "https://front.inverloan.com",
     "https://www.front.inverloan.com",
+    "https://localhost:8000",
+    "http://localhost:8000",
   ],
   rateLimit: {
     trustProxy: true,

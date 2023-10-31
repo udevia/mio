@@ -15,19 +15,124 @@ export const NewOrden = ({
   total,
   exchange,
 }: NewInterfaceI) => {
-  return (
-    "<body class=' clean-body u_body' style=' margin: 0;padding: 0;-webkit-text-size-adjust: 100%;background-color: #c2e0f4;color: #000000' > <table id=' u_body' style=' border-collapse: collapse;table-layout: fixed;border-spacing: 0;mso-table-lspace: 0pt;mso-table-rspace: 0pt;vertical-align: top;min-width: 320px;Margin: 0 auto;background-color: #c2e0f4;width:100%' cellpadding=' 0' cellspacing=' 0' > <tbody> <tr style=' vertical-align: top' > <td style=' word-break: break-word;border-collapse: collapse !important;vertical-align: top' > <div class=' u-row-container' style=' padding: 0px;background-color: transparent' > <div class=' u-row' style=' Margin: 0 auto;min-width: 320px;max-width: 500px;overflow-wrap: break-word;word-wrap: break-word;word-break: break-word;background-color: transparent;' > <div style=' border-collapse: collapse;display: table;width: 100%;height: 100%;background-color: transparent;' > <div class=' u-col u-col-100' style=' max-width: 320px;min-width: 500px;display: table-cell;vertical-align: top;' > <div style=' background-color: #ffffff;height: 100%;width: 100% !important;' > <div style=' box-sizing: border-box; height: 100%; padding: 80px 0px 0px;border-top: 0px solid transparent;border-left: 0px solid transparent;border-right: 0px solid transparent;border-bottom: 0px solid transparent;' > <table style=' font-family:arial,helvetica,sans-serif;' role=' presentation' cellpadding=' 0' cellspacing=' 0' width=' 100%' border=' 0' > <tbody> <tr> <td style=' overflow-wrap:break-word;word-break:break-word;padding:0px;font-family:arial,helvetica,sans-serif;' align=' left' > <table width=' 100%' cellpadding=' 0' cellspacing=' 0' border=' 0' > <tr> <td style=' padding-right: 0px;padding-left: 0px;' align=' center' > <img align=' center' border=' 0' src='app-xyz.inverloan.com/media/SIN-FONDO-LOGO-BALYS.jpg' alt=' unlayer' title=' unlayer' style=' outline: none;text-decoration: none;-ms-interpolation-mode: bicubic;clear: both;display: inline-block !important;border: none;height: auto;float: none;width: 100%;max-width: 500px;' width=' 500'/> </td></tr></table> </td></tr></tbody></table> </div></div></div></div></div></div><div class=' u-row-container' style=' padding: 0px;background-color: transparent' > <div class=' u-row' style=' Margin: 0 auto;min-width: 320px;max-width: 500px;overflow-wrap: break-word;word-wrap: break-word;word-break: break-word;background-color: transparent;' > <div style=' border-collapse: collapse;display: table;width: 100%;height: 100%;background-color: transparent;' > <div class=' u-col u-col-100' style=' max-width: 320px;min-width: 500px;display: table-cell;vertical-align: top;' > <div style=' background-color: #eef3ff;height: 100%;width: 100% !important;border-radius: 0px;-webkit-border-radius: 0px; -moz-border-radius: 0px;' > <div style=' box-sizing: border-box; height: 100%; padding: 50px 10px;border-top: 0px solid transparent;border-left: 0px solid transparent;border-right: 0px solid transparent;border-bottom: 0px solid transparent;border-radius: 0px;-webkit-border-radius: 0px; -moz-border-radius: 0px;' > <table style=' font-family:arial,helvetica,sans-serif;' role=' presentation' cellpadding=' 0' cellspacing=' 0' width=' 100%' border=' 0' > <tbody> <tr> <td style=' overflow-wrap:break-word;word-break:break-word;padding:10px;font-family:arial,helvetica,sans-serif;' align=' left' > <h1 style=' margin: 0px; line-height: 140%; text-align: left; word-wrap: break-word; font-family: Bitter; font-size: 22px; font-weight: 400;' >Hola,</h1> </td></tr></tbody></table><table style=' font-family:arial,helvetica,sans-serif;' role=' presentation' cellpadding=' 0' cellspacing=' 0' width=' 100%' border=' 0' > <tbody> <tr> <td style=' overflow-wrap:break-word;word-break:break-word;padding:10px;font-family:arial,helvetica,sans-serif;' align=' left' > <div style=' font-family: 'Montserrat',sans-serif; font-size: 14px; line-height: 140%; text-align: left; word-wrap: break-word;' > <p style=' line-height: 140%;' ><strong>¡GRACIAS POR TU COMPRA!</strong></p><p style=' line-height: 140%;' ><strong>¡TU PEDIDO #" +
-    orderN +
-    " HA SIDO APROBADO!</strong></p><p style=' line-height: 140%;' ><br/>Pronto nos estaremos comunicando contigo para hacerte llegar tu pedido.</p><p style=' line-height: 140%;' ><br/><strong>TU INFORMACIÓN</strong></p><p style=' line-height: 140%;' >Datos de contacto<br/>Recibe: " +
-    name +
-    "<br/>Documento: " +
-    dni +
-    "<br/>Datos de envío<br/>Direccion: " +
-    address +
-    "</p><p style=' line-height: 140%;' ><br/>Envío: Gratis -3 Horas<br/>0,00 Bs<br/>Método de Pago:<br/> <br/>Total:<br/>" +
-    total * exchange +
-    " Bs<br/> <br/>" +
-    total +
-    " USD</p></div></td></tr></tbody></table> </div></div></div></div></div></div><div class=' u-row-container' style=' padding: 0px;background-color: transparent' > <div class=' u-row' style=' Margin: 0 auto;min-width: 320px;max-width: 500px;overflow-wrap: break-word;word-wrap: break-word;word-break: break-word;background-color: transparent;' > <div style=' border-collapse: collapse;display: table;width: 100%;height: 100%;background-color: transparent;' > <div class=' u-col u-col-100' style=' max-width: 320px;min-width: 500px;display: table-cell;vertical-align: top;' > <div style=' background-color: #ffffff;height: 100%;width: 100% !important;border-radius: 0px;-webkit-border-radius: 0px; -moz-border-radius: 0px;' > <div style=' box-sizing: border-box; height: 100%; padding: 50px 0px;border-top: 0px solid transparent;border-left: 0px solid transparent;border-right: 0px solid transparent;border-bottom: 0px solid transparent;border-radius: 0px;-webkit-border-radius: 0px; -moz-border-radius: 0px;' > <table style=' font-family:arial,helvetica,sans-serif;' role=' presentation' cellpadding=' 0' cellspacing=' 0' width=' 100%' border=' 0' > <tbody> <tr> <td style=' overflow-wrap:break-word;word-break:break-word;padding:10px 50px;font-family:arial,helvetica,sans-serif;' align=' left' > <h1 style=' margin: 0px; color: #19c05f; line-height: 140%; text-align: center; word-wrap: break-word; font-family: Bitter; font-size: 22px; font-weight: 400;' ><a rel=' noopener' href=' https://inverloan.com' target=' _blank' >Descarga nuestra APP desde las tiendas oficiales</a></h1> </td></tr></tbody></table><table style=' font-family:arial,helvetica,sans-serif;' role=' presentation' cellpadding=' 0' cellspacing=' 0' width=' 100%' border=' 0' > <tbody> <tr> <td style=' overflow-wrap:break-word;word-break:break-word;padding:10px;font-family:arial,helvetica,sans-serif;' align=' left' > <div align=' center' > <a href=' https://inverloan.com' target=' _blank' class=' v-button' style=' box-sizing: border-box;display: inline-block;font-family:arial,helvetica,sans-serif;text-decoration: none;-webkit-text-size-adjust: none;text-align: center;color: #FFFFFF; background-color: #0016e2; border-radius: 20px;-webkit-border-radius: 20px; -moz-border-radius: 20px; width:55%; max-width:100%; overflow-wrap: break-word; word-break: break-word; word-wrap:break-word; mso-border-alt: none;font-family: 'Montserrat',sans-serif; font-size: 14px;' > <span style=' display:block;padding:10px 20px;line-height:120%;' ><span style=' line-height: 16.8px;' >IR AL SITIO WEB<br/></span></span> </a> </div></td></tr></tbody></table> </div></div></div></div></div></div><div class=' u-row-container' style=' padding: 0px;background-color: transparent' > <div class=' u-row' style=' Margin: 0 auto;min-width: 320px;max-width: 500px;overflow-wrap: break-word;word-wrap: break-word;word-break: break-word;background-color: transparent;' > <div style=' border-collapse: collapse;display: table;width: 100%;height: 100%;background-color: transparent;' > <div class=' u-col u-col-100' style=' max-width: 320px;min-width: 500px;display: table-cell;vertical-align: top;' > <div style=' background-color: #ffffff;height: 100%;width: 100% !important;border-radius: 0px;-webkit-border-radius: 0px; -moz-border-radius: 0px;' > <div style=' box-sizing: border-box; height: 100%; padding: 0px;border-top: 0px solid transparent;border-left: 0px solid transparent;border-right: 0px solid transparent;border-bottom: 0px solid transparent;border-radius: 0px;-webkit-border-radius: 0px; -moz-border-radius: 0px;' > <table style=' font-family:arial,helvetica,sans-serif;' role=' presentation' cellpadding=' 0' cellspacing=' 0' width=' 100%' border=' 0' > <tbody> <tr> <td style=' overflow-wrap:break-word;word-break:break-word;padding:10px;font-family:arial,helvetica,sans-serif;' align=' left' > <div align=' center' > <div style=' display: table; max-width:36px;' > <table align=' left' border=' 0' cellspacing=' 0' cellpadding=' 0' width=' 32' height=' 32' style=' width: 32px !important;height: 32px !important;display: inline-block;border-collapse: collapse;table-layout: fixed;border-spacing: 0;mso-table-lspace: 0pt;mso-table-rspace: 0pt;vertical-align: top;margin-right: 0px' > <tbody><tr style=' vertical-align: top' ><td align=' left' valign=' middle' style=' word-break: break-word;border-collapse: collapse !important;vertical-align: top' > <a href=' https://www.instagram.com/balys_ve/?hl=es' title=' Instagram' target=' _blank' > <img src=' images/image-1.png' alt=' Instagram' title=' Instagram' width=' 32' style=' outline: none;text-decoration: none;-ms-interpolation-mode: bicubic;clear: both;display: block !important;border: none;height: auto;float: none;max-width: 32px !important' > </a> </td></tr></tbody></table> </div></div></td></tr></tbody></table><table style=' font-family:arial,helvetica,sans-serif;' role=' presentation' cellpadding=' 0' cellspacing=' 0' width=' 100%' border='0' > <tbody> <tr> <td style=' overflow-wrap:break-word;word-break:break-word;padding:10px;font-family:arial,helvetica,sans-serif;' align='left' > <div style=' font-size: 14px; line-height: 140%; text-align: center; word-wrap: break-word;' > <p style=' line-height: 140%;' >Visita nuestra cuenta @balys_ve</p></div></td></tr></tbody></table> </div></div></div></div></div></div></td></tr></tbody> </table> </body>"
-  );
+  return `
+  <!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <title>Inversiones Loan: Nueva orden de compra</title>
+  <style>
+    .data {
+      background-color: #013fb8;
+      font-family: sans-serif;
+      font-size: 16px;
+      line-height: 1.5;
+      color: #fff;
+      padding: 30px;
+    }
+  
+    .contenedor {
+      margin: 30px auto;
+      width: 500px;
+      background-color: #fff;
+      padding: 20px;
+    }
+  
+    h1 {
+      font-size: 24px;
+      font-weight: bold;
+      margin-top: 0;
+      color: black;
+    }
+  
+    p {
+      margin-bottom: 10px;
+      color: black;
+    }
+  
+    .boton {
+      background-color: #013fb8;
+      color: white;
+      padding: 10px 20px;
+      border-radius: 5px;
+      text-decoration: none;
+      cursor: pointer;
+    }
+  
+    img {
+      width: 170px;
+      background-color: white;
+      margin-right: auto;
+      margin-left: auto;
+    }
+
+    table {
+      width: 100%;
+      table-layout: fixed;
+      text-align: right;
+    }
+
+    th {
+      background-color: white;
+      color: black;
+      text-align: justify;
+    }
+
+    td {
+      color: black;
+    }    
+  </style>
+</head>
+<body>
+    <div class="data">
+        <div class="contenedor">
+        <img src="https://adonai.inverloan.com/media/LOGO-TRANSPARENTE.webp" alt="Logo Inversiones Loan">
+        <h1>¡Tu orden de compra ha sido procesada!</h1>
+        <p>
+          Estimado ${name},
+        </p>
+        <p>
+          Te informamos que tu orden de compra con número ${orderN} esta siendo procesada.
+        </p>
+        <p>
+          Los detalles de tu orden son los siguientes:
+        </p>
+        <table>
+          <tr>
+            <th>Cliente</th>
+            <td>${name}</td>
+          </tr>
+          <tr>
+            <th>Documento de identidad</th>
+            <td>${dni}</td>
+          </tr>
+          <tr>
+            <th>Dirección</th>
+            <td>${address}</td>
+          </tr>
+          <tr>
+            <th>Total</th>
+            <td>${total}</td>
+          </tr>
+          <tr>
+          <th>Total en BsS</th>
+            <td>${total * exchange}</td>
+          </tr>
+          <tr>
+            <th>Tasa de cambio</th>
+            <td>${exchange}</td>
+          </tr>
+        </table>
+        <p>
+          Tu pedido se enviará en los próximos días.
+        </p>
+        <p>
+          ¡Gracias por comprar en Inversiones Loan!
+        </p>
+      </div>
+    </div>
+</body>
+</html>
+
+  `;
 };
