@@ -50,12 +50,6 @@ const Pages: CollectionConfig = {
           label: "Imagen destacada",
           relationTo: "media",
         },
-        {
-          name: "redirectTo",
-          label: "Redireccionar a (URL)",
-          type: "text",
-          required: false,
-        },
       ],
     },
     {
@@ -70,6 +64,12 @@ const Pages: CollectionConfig = {
           type: "upload",
           label: "Carrusel de imagenes",
           relationTo: "media",
+        },
+        {
+          name: "redirectTo",
+          label: "Redireccionar a (URL)",
+          type: "text",
+          required: false,
         },
       ],
     },
