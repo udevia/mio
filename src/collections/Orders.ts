@@ -92,6 +92,36 @@ const Orders: CollectionConfig = {
       required: false,
     },
     {
+      name: "paymentCash",
+      label: "Pago en efectivo",
+      type: "array",
+      fields: [
+        {
+          name: "amount",
+          label: "Monto",
+          type: "number",
+          required: true,
+        },
+        {
+          name: "currency",
+          label: "Moneda",
+          type: "select",
+          options: [
+            {
+              label: "USD",
+              value: "USD",
+            },
+            {
+              label: "VES",
+              value: "VES",
+            },
+          ],
+          required: true,
+        },
+      ],
+      required: false,
+    },
+    {
       name: "notes",
       label: "Notas",
       type: "text",
