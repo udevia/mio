@@ -92,6 +92,24 @@ const Orders: CollectionConfig = {
       required: false,
     },
     {
+      name: "bankInfo",
+      type: "group",
+      label: "Datos Bancarios",
+      fields: [
+        {
+          name: "transaction",
+          label: "Transacción",
+          type: "text",
+          required: true,
+        },
+        {
+          name: "transmitter",
+          label: "Titular",
+          type: "text",
+        },
+      ],
+    },
+    {
       name: "paymentCash",
       label: "Pago en efectivo",
       type: "array",
