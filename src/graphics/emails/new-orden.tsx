@@ -112,15 +112,15 @@ export const NewOrden = ({
           </tr>
           <tr>
             <th>Total</th>
-            <td>${total}</td>
+            <td>${total.toFixed(2)}</td>
           </tr>
           <tr>
           <th>Total en BsS</th>
-            <td>${total * exchange}</td>
+            <td>${(total * exchange).toFixed(2)}</td>
           </tr>
           <tr>
             <th>Tasa de cambio</th>
-            <td>${exchange}</td>
+            <td>${exchange.toFixed(2)}</td>
           </tr>
         </table>
         <p>
