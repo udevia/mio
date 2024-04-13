@@ -112,7 +112,11 @@ export const NewOrden = ({
           </tr>
           <tr>
             <th>Total</th>
-            <td>${total}</td>
+            <td>${
+              typeof total == "string"
+                ? parseFloat(total).toFixed(2)
+                : total.toFixed(2)
+            }</td>
           </tr>
           <tr>
           <th>Total en BsS</th>
@@ -120,7 +124,11 @@ export const NewOrden = ({
           </tr>
           <tr>
             <th>Tasa de cambio</th>
-            <td>${exchange.toFixed(2)}</td>
+            <td>${
+              typeof exchange == "string"
+                ? parseFloat(exchange).toFixed(2)
+                : exchange.toFixed(2)
+            }</td>
           </tr>
         </table>
         <p>
