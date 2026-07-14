@@ -10,19 +10,25 @@
     "build:server": "tsc",
     "build": "yarn copyfiles && yarn build:payload && yarn build:server",
     "serve": "cross-env PAYLOAD_CONFIG_PATH=dist/payload.config.js NODE_ENV=production node dist/server.js",
-    "copyfiles": "copyfiles -u 1 \"src/**/*.{html,css,scss,ttf,woff,woff2,eot,svg,jpg,png}\" dist/",
+    "copyfiles": "copyfiles -u 1 \"src/**/*.{html,css,scss,ttf,woff,woff2,eot,svg,jpg,png,json,webp,ico,gif}\" dist/",
     "generate:types": "cross-env PAYLOAD_CONFIG_PATH=src/payload.config.ts payload generate:types",
     "generate:graphQLSchema": "cross-env PAYLOAD_CONFIG_PATH=src/payload.config.ts payload generate:graphQLSchema"
   },
   "dependencies": {
+    "axios": "^1.6.0",
     "cross-env": "^7.0.3",
     "dotenv": "^8.2.0",
     "express": "^4.17.1",
+    "handlebars": "^4.7.9",
+    "html5-qrcode": "^2.3.8",
+    "multer": "^1.4.5-lts.1",
     "nodemailer-mailjet-transport": "^1.0.4",
-    "payload": "^1.11.7"
+    "payload": "^1.11.7",
+    "sharp": "^0.34.5"
   },
   "devDependencies": {
     "@types/express": "^4.17.9",
+    "@types/multer": "^1.4.11",
     "copyfiles": "^2.4.1",
     "nodemon": "^2.0.6",
     "ts-node": "^9.1.1",

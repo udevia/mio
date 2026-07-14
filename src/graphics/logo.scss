@@ -1,12 +1,43 @@
 .logo {
-    img {
-      max-height: 200px;
-      margin: auto;
-    }
-  
-    h1 {
-      margin: 3rem auto;
-      text-align: center;
-    }
+  @media (max-width: 768px) {
+    display: none !important;
   }
+  
+  img {
+    max-height: 120px; // Reduciendo el alto máximo para que no empuje tanto hacia abajo
+    margin: auto;
+    object-fit: contain;
+  }
+
+  h1 {
+    margin: 1.5rem auto;
+    text-align: center;
+  }
+}
+
+// HOTFIX PARA MENÚ MÓVIL PAYLOAD
+@media (max-width: 768px) {
+  .template-default__header {
+    padding-left: 15px !important;
+    padding-right: 15px !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: flex-start !important;
+  }
+
+  /* Asegurar que el botón del menú (hamburguesa) sea pulsable */
+  .nav-toggler {
+    z-index: 1000 !important;
+    margin-right: 20px !important;
+    cursor: pointer !important;
+  }
+
+  /* Evitar que el área de branding (donde estaba el logo) robe clics */
+  .template-default__branding {
+    margin: 0 !important;
+    padding: 0 !important;
+    width: auto !important;
+    min-height: 0 !important;
+  }
+}
     

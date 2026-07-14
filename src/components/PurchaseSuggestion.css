@@ -1,0 +1,259 @@
+.suggestion-container {
+  padding: 24px;
+  background-color: #f9fafb;
+  min-height: 100vh;
+}
+
+.suggestion-header {
+  margin-bottom: 24px;
+}
+
+.suggestion-header h1 {
+  margin-bottom: 0px;
+}
+
+.subtitle {
+  color: #6b7280;
+  margin-top: 4px;
+}
+
+.filters-card {
+  background-color: white;
+  padding: 20px;
+  border-radius: 8px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+  display: flex;
+  gap: 20px;
+  align-items: flex-end;
+  margin-bottom: 24px;
+  flex-wrap: wrap;
+}
+
+.filter-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.filter-group label {
+  font-size: 14px;
+  font-weight: 600;
+  color: #374151;
+}
+
+.filter-group select, .filter-group input {
+  padding: 8px 12px;
+  border: 1px solid #d1d5db;
+  border-radius: 4px;
+  font-size: 14px;
+}
+
+.filter-group-checkbox {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-bottom: 12px;
+}
+
+.actions-bar {
+    margin-bottom: 16px;
+    display: flex;
+    justify-content: flex-end;
+}
+
+.btn-refresh {
+  background-color: #2563eb;
+  color: white;
+  padding: 8px 16px;
+}
+
+.btn-po {
+    background-color: #059669;
+    color: white;
+    padding: 10px 20px;
+}
+
+.btn-po:disabled {
+    background-color: #9ca3af;
+    cursor: not-allowed;
+}
+
+.table-container {
+  background-color: white;
+  border-radius: 8px;
+  overflow: hidden;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+}
+
+.suggestion-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.suggestion-table th {
+  background-color: #f3f4f6;
+  padding: 12px 16px;
+  text-align: left;
+  font-size: 12px;
+  font-weight: 600;
+  color: #4b5563;
+  text-transform: uppercase;
+  user-select: none;
+}
+
+.suggestion-table th.sortable {
+  cursor: pointer;
+  transition: background-color 0.2s;
+}
+
+.suggestion-table th.sortable:hover {
+  background-color: #e5e7eb;
+  color: #111827;
+}
+
+.suggestion-table td {
+  padding: 12px 16px;
+  border-bottom: 1px solid #e5e7eb;
+}
+
+.prod-name {
+  font-weight: 600;
+  color: #111827;
+}
+
+.prod-code {
+  font-size: 12px;
+  color: #6b7280;
+}
+
+.badge {
+  padding: 4px 8px;
+  border-radius: 9999px;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.badge-high { background-color: #fee2e2; color: #b91c1c; }
+.badge-medium { background-color: #ffedd5; color: #9a3412; }
+.badge-low { background-color: #f3f4f6; color: #374151; }
+
+.stock-info {
+    font-size: 12px;
+    color: #4b5563;
+}
+
+.cell-suggested {
+    font-weight: 700;
+    font-size: 16px;
+    color: #111827;
+}
+
+.row-high { background-color: #fffaf0; }
+
+.no-data {
+    text-align: center;
+    padding: 40px;
+    background-color: white;
+    border-radius: 8px;
+    color: #6b7280;
+}
+
+.stats-summary {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 16px;
+    margin-bottom: 24px;
+}
+
+.stat-card {
+    background-color: white;
+    padding: 16px;
+    border-radius: 8px;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+    display: flex;
+    flex-direction: column;
+    border-left: 4px solid #2563eb;
+}
+
+.stat-card.urgent { border-left-color: #dc2626; }
+.stat-card.info { border-left-color: #6b7280; }
+
+.stat-label {
+    font-size: 11px;
+    font-weight: 700;
+    color: #6b7280;
+    text-transform: uppercase;
+    margin-bottom: 4px;
+}
+
+.stat-value {
+    font-size: 24px;
+    font-weight: 800;
+    color: #111827;
+}
+
+.supplier-name {
+    font-size: 13px;
+    color: #4b5563;
+    font-weight: 500;
+}
+.cell-suggested.editable {
+    padding: 4px 8px;
+    width: 100px;
+}
+
+.input-suggested {
+    width: 80px;
+    padding: 8px;
+    border: 2px solid #e5e7eb;
+    border-radius: 6px;
+    font-weight: 800;
+    font-size: 16px;
+    text-align: center;
+    transition: all 0.2s;
+    background-color: #f9fafb;
+}
+
+.input-suggested:focus {
+    outline: none;
+    border-color: #2563eb;
+    background-color: white;
+    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1);
+}
+
+/* Resaltar si hay cantidad para comprar */
+.input-suggested:not([value="0"]) {
+    border-color: #059669;
+    color: #059669;
+    background-color: #ecfdf5;
+}
+
+.input-suggested:hover {
+    border-color: #9ca3af;
+}
+.center-text {
+    text-align: center;
+}
+
+.historical-col {
+    color: #6b7280;
+    font-style: italic;
+    background-color: #fcfcfc;
+}
+
+.highlight-col {
+    background-color: #eef2ff;
+    font-weight: 700;
+    color: #4338ca;
+}
+
+.historical-badge-info {
+    font-size: 11px;
+    background-color: #dcfce7;
+    color: #166534;
+    padding: 2px 6px;
+    border-radius: 4px;
+    font-weight: 700;
+    margin-left: 10px;
+    vertical-align: middle;
+}

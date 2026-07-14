@@ -164,3 +164,18 @@ dist
 *.code-workspace
 
 # End of https://www.toptal.com/developers/gitignore/api/node,visualstudiocode
+build/
+media/financial/
+
+# Uploads de Payload (colección Media) — viven en disco del server, no en git
+src/media/*
+!src/media/.gitkeep
+
+# --- quality branch: secretos y basura ---
+.env*
+*.bak
+*.bak.*
+.DS_Store
+*.rar
+*.tar.gz
+package-lock.json

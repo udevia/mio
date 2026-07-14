@@ -21,6 +21,9 @@ export type MediaType = {
 
 const Media: CollectionConfig = {
   slug: 'media',
+  admin: {
+    hidden: ({ user }: { user: any }) => !user?.menuConfig?.showUtils,
+  },
   access: {
     read: (): boolean => true, // Everyone can read Media
   },

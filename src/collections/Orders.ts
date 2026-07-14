@@ -1347,6 +1347,15 @@ const Orders: CollectionConfig = {
   admin: {
     useAsTitle: "number",
     hidden: ({ user }: { user: any }) => !user?.menuConfig?.showSales,
+    // Columnas visibles en la lista de gestión (status, total, vendedor, pre-venta, fecha).
+    defaultColumns: [
+      "number",
+      "status",
+      "total",
+      "vendedorCodigo",
+      "esPreventa",
+      "createdAt",
+    ],
   },
   hooks: {
     beforeChange: [beforeChangeHook],

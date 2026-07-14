@@ -25,10 +25,51 @@ const paymentsGateway: CollectionConfig = {
       required: true,
     },
     {
+      name: "slug",
+      type: "text",
+      unique: true,
+      hooks: {
+        beforeChange: [formatSlug],
+      },
+      admin: {
+        readOnly: true,
+      },
+    },
+    {
       name: "dataPaymentWay",
       label: "Informacion del medio de pago",
       type: "textarea",
       required: true,
+    },
+    {
+      name: "isActive",
+      label: "Activo",
+      type: "checkbox",
+      defaultValue: true,
+      admin: {
+        description: "Si está desactivado, no se mostrará en el frontend",
+        position: "sidebar",
+      },
+    },
+    {
+      name: "requiresBills",
+      label: "Requiere registro de billetes",
+      type: "checkbox",
+      defaultValue: false,
+      admin: {
+        description: "Activar si este medio de pago requiere registrar denominaciones de billetes (ej: efectivo)",
+        position: "sidebar",
+      },
+    },
+    {
+      name: "requiresBankInfo",
+      label: "Requiere datos bancarios",
+      type: "checkbox",
+      defaultValue: true,
+      admin: {
+        description: "Activar si este medio de pago requiere registrar comprobante, banco y monto. Si está desactivado, solo será de referencia sin datos adicionales.",
+        position: "sidebar",
+      },
     },
   ],
 };

@@ -1,0 +1,853 @@
+import { CollectionConfig } from 'payload/types';
+import payload from 'payload';
+import PrintPurchaseButton from '../components/PrintPurchaseButton';
+import PriceUtilitySync from '../components/PriceUtilitySync';
+
+// Helper para actualizar SOLO un campo en MongoDB sin tocar 'quantity'
+// Evita la race condition donde payload.update() hace $set del documento completo
+const safeUpdateProductField = async (payloadRef: any, productId: string, setData: Record<string, any>, addToSetData?: Record<string, any>) => {
+  const productModel = payloadRef.collections['productos'].Model;
+  const update: any = { $set: setData };
+  if (addToSetData) update.$addToSet = addToSetData;
+  await productModel.updateOne({ _id: productId }, update);
+};
+
+const round2 = (val: any) => {
+  const num = Number(val);
+  return isNaN(num) ? val : Math.round(num * 100) / 100;
+};
+
+const round4 = (val: any) => {
+  const num = Number(val);
+  return isNaN(num) ? val : Math.round(num * 10000) / 10000;
+};
+
+const Purchases: CollectionConfig = {
+  slug: 'compras',
+  labels: {
+    singular: 'Compra de mercancia',
+    plural: 'Compra de mercancia',
+  },
+  admin: {
+    useAsTitle: 'invoiceNumber',
+    defaultColumns: ['invoiceNumber', 'supplier', 'date', 'totalAmount', 'status'],
+    group: 'Compras',
+    hidden: ({ user }: { user: any }) => user?.menuConfig?.showPurchasing === false,
+  },
+  access: {
+    read: ({ req: { user } }) => Boolean(user),
+    create: ({ req: { user } }) => Boolean(user),
+    update: ({ req: { user } }) => Boolean(user),
+    delete: ({ req: { user } }) => user?.collection === 'admins',
+  },
+  hooks: {
+    beforeChange: [
+      async ({ data, req, originalDoc }) => {
+        // F3-01: Idempotencia - No permitir doble importación
+        if (data.receptionSource) {
+           const rcId = typeof data.receptionSource === 'object' ? data.receptionSource.id : data.receptionSource;
+           // Solo bloquea si YA existe una compra COMPLETADA con esta recepción.
+           // Una compra en 'draft' (incl. una revertida por fallo en el afterChange)
+           // NO debe bloquear el reintento: de lo contrario la recepción queda
+           // "importada" para siempre tras un error que sí se revirtió.
+           const existingPurchase = await req.payload.find({
+             collection: 'compras',
+             where: {
+               and: [
+                 { receptionSource: { equals: rcId } },
+                 { status: { equals: 'completed' } },
+               ],
+             },
+             limit: 1
+           });
+
+           if (existingPurchase.docs.length > 0 && existingPurchase.docs[0].id !== originalDoc?.id) {
+             throw new Error('Esta Recepción ya fue importada en otra Compra/Factura. No se puede importar dos veces.');
+           }
+        }
+
+        // Auto-precarga desde Recepción si está seleccionada y los items están vacíos
+        if (data.receptionSource && (!data.items || data.items.length === 0)) {
+           const rcId = typeof data.receptionSource === 'object' ? data.receptionSource.id : data.receptionSource;
+           try {
+             const rc = await req.payload.findByID({
+               collection: 'receptions',
+               id: rcId,
+               depth: 0,
+             });
+
+             if (rc && rc.items) {
+               console.log(`[Purchases] Importando ${rc.items.length} ítems desde Recepción ${rcId}...`);
+               data.items = rc.items.map((item: any) => ({
+                  product: item.product,
+                  quantity: item.quantityReceived,
+                  unitCost: item.price || 0,
+                  lotNumber: item.lotNumber,
+                  expiryDate: item.expiryDate,
+                  tasaIva: '16',
+                  esGravable: true,
+                }));
+             }
+           } catch (err) {
+             console.error(`[Purchases] Error importando desde recepción:`, err);
+           }
+        }
+
+        // Calcular los totales de la compra con desglose fiscal (Fase 28)
+        if (data.items && Array.isArray(data.items)) {
+          let totalExento = 0;
+          let baseImponible = 0;
+          let totalIva = 0;
+          let subtotalGral = 0;
+
+          data.items = data.items.map((item: any) => {
+            const qty = round4(Number(item.quantity) || 0);
+            const cost = round2(Number(item.unitCost) || 0);
+            const lineTotal = round2(qty * cost);
+            
+            item.quantity = qty;
+            item.unitCost = cost;
+            item.totalLine = lineTotal;
+
+            // Lógica Fiscal por Línea
+            const tasa = Number(item.tasaIva) || 0;
+            if (tasa === 0) {
+              totalExento += lineTotal;
+            } else {
+              baseImponible += lineTotal;
+              totalIva += round2(lineTotal * (tasa / 100));
+            }
+            
+            subtotalGral += lineTotal;
+            return item;
+          });
+          
+          data.subtotal = round2(subtotalGral);
+          data.totalExento = round2(totalExento);
+          data.baseImponible = round2(baseImponible);
+          data.taxAmount = round2(totalIva); // Mantenemos taxAmount por compatibilidad pero es el totalIva
+          data.totalAmount = round2(totalExento + baseImponible + totalIva);
+        }
+
+        // GUARD DE ATOMICIDAD (Camino A+guard): si esta compra está vinculada a una
+        // Recepción y va a pasar a 'completed', validar que RECEPTION tenga stock
+        // suficiente ANTES de que Payload commitee el cambio de estado. Sin esto, el
+        // afterChange acreditaría MAIN y dejaría el status en 'completed' aunque el
+        // descargo de RECEPTION falle (no hay transacción real: los writes de stock en
+        // InventoryMovements son $inc crudos sin sesión y no se revierten).
+        if (
+          data.receptionSource &&
+          data.status === 'completed' &&
+          originalDoc?.status !== 'completed' &&
+          Array.isArray(data.items)
+        ) {
+          const needByProduct: Record<string, number> = {};
+          for (const item of data.items) {
+            const qty = Number(item.quantity) || 0;
+            if (qty <= 0) continue;
+            const pid = typeof item.product === 'object' ? item.product.id : item.product;
+            if (!pid) continue;
+            needByProduct[pid] = (needByProduct[pid] || 0) + qty;
+          }
+
+          for (const [pid, need] of Object.entries(needByProduct)) {
+            const prod = await req.payload.findByID({ collection: 'productos', id: pid, depth: 0 });
+            const available = Number(prod?.stockReception) || 0;
+            if (available < need) {
+              throw new Error(
+                `Stock insuficiente en RECEPCIÓN para "${prod?.title || pid}": requiere ${need}, disponible ${available}. La compra no se puede completar.`
+              );
+            }
+          }
+        }
+
+        return data;
+      }
+    ],
+    afterChange: [
+      async ({ doc, previousDoc, operation, req }) => {
+        // Si la compra pasa de borrador a completada, o se crea directamente como completada
+        const isNowCompleted = doc.status === 'completed';
+        const wasCompleted = previousDoc?.status === 'completed';
+
+        if (isNowCompleted && !wasCompleted && doc.items) {
+          console.log(`[Purchases] Procesando compra completada ${doc.invoiceNumber}. Generando Kardex...`);
+
+          // ROLLBACK COMPENSATORIO: el afterChange corre DESPUÉS de que Payload ya
+          // commiteó status='completed'. Sin transacción real (Mongo standalone), un
+          // throw aquí dejaría la compra en 'completed' y la recepción bloqueada. Por
+          // eso envolvemos todo el proceso: ante CUALQUIER error revertimos
+          // status->draft y cxpIndexed->false con el Model crudo (sin hooks, sin
+          // recursión) y re-lanzamos el error original.
+          try {
+          for (const item of doc.items) {
+            const qty = Number(item.quantity) || 0;
+            if (qty <= 0) continue;
+
+            const productId = typeof item.product === 'object' ? item.product.id : item.product;
+            if (!productId) continue;
+
+            try {
+              // 1. Si viene de una RECEPCIÓN, descargar PRIMERO de RECEPTION (Traspaso Implícito).
+              //    Esta es la pata validada (guard atómico $gte en InventoryMovements): debe correr
+              //    ANTES de acreditar MAIN. Si RECEPTION no alcanza, lanza aquí y MAIN nunca se infla
+              //    —mismo orden salida-primero que usa InternalTransfers—.
+              if (doc.receptionSource) {
+                console.log(`[Purchases] Factura vinculada a Recepción. Descargando de RECEPTION para mover a ${doc.warehouse || 'MAIN'}...`);
+                await req.payload.create({
+                  collection: 'inventory-movements',
+                  req,
+                  data: {
+                    product: productId,
+                    type: 'out',
+                    warehouse: 'RECEPTION',
+                    concept: 'transfer',
+                    quantity: qty,
+                    lotNumber: item.lotNumber, // Muy importante: descargar del lote correcto
+                    referenceDocument: `Facturación OC: ${doc.invoiceNumber || doc.id}`,
+                    user: req.user ? {
+                      relationTo: req.user.collection || 'users',
+                      value: req.user.id
+                    } : null,
+                    notes: `Descargo de Recepción para paso a Sala (Facturación final).`,
+                  }
+                });
+              }
+
+              // 2. Acreditar el almacén de destino (Kardex de entrada por compra).
+              await req.payload.create({
+                collection: 'inventory-movements',
+                req, // Habilitar soporte de transacción lógica
+                data: {
+                  product: productId,
+                  type: 'in',
+                  concept: 'purchase',
+                  warehouse: doc.warehouse || 'MAIN',
+                  quantity: qty,
+                  referenceDocument: `Compra: ${doc.invoiceNumber || doc.id}`,
+                  lotNumber: item.lotNumber,
+                  expiryDate: item.expiryDate,
+                  user: req.user ? {
+                    relationTo: req.user.collection || 'users',
+                    value: req.user.id
+                  } : null,
+                  notes: `Entrada por factura de compra a proveedor.`,
+                }
+              });
+
+              // 3. Actualizar el Costo, Precio y Utilidad en el Producto
+              // ⚠️ CRÍTICO: Usamos el Model directamente con $set selectivo para evitar race conditions con quantity.
+              const updateData: Record<string, any> = {
+                lastPurchaseCost: Number(item.unitCost) || 0,
+              };
+
+              // Si se definió un nuevo precio o utilidad durante la compra, actualizarlos
+              if (item.newPrice) updateData.price = Number(item.newPrice);
+              if (item.newProfitMargin !== undefined && item.newProfitMargin !== null) {
+                updateData.profitMargin = Number(item.newProfitMargin);
+              }
+
+              const supplierId = typeof doc.supplier === 'object' ? doc.supplier.id : doc.supplier;
+              await safeUpdateProductField(req.payload, productId, updateData, { supplier: supplierId });
+
+              console.log(`[Purchases] Kardex y datos maestros (Costo/Precio/Utilidad) actualizados para ${productId}`);
+            } catch (err: any) {
+              console.error(`[Purchases] CRÍTICO: Error generando Kardex para producto ${productId}:`, err);
+              throw new Error(`Error reservando inventario del producto ${productId}: ${err.message || 'Desconocido'}`);
+            }
+          }
+
+          // 3. Crear Registro en CxP (Cuentas por Pagar) - Fase 29
+          if (!doc.cxpIndexed) {
+            try {
+              console.log(`[Purchases] Generando cuenta por pagar (CxP) para factura ${doc.invoiceNumber}...`);
+              await req.payload.create({
+                collection: 'cxp',
+                data: {
+                  purchase: doc.id,
+                  supplier: typeof doc.supplier === 'object' ? doc.supplier.id : doc.supplier,
+                  totalAmount: doc.totalAmount,
+                  pendingBalance: doc.totalAmount,
+                  status: 'open',
+                  issueDate: doc.issueDate || doc.date,
+                  dueDate: doc.dueDate || doc.date,
+                  attachments: (doc.invoiceImages || []).map((img: any) => ({
+                    image: typeof img.image === 'object' ? img.image.id : img.image 
+                  })),
+                  notes: `Generado automáticamente desde la compra ${doc.invoiceNumber}.`,
+                }
+              });
+
+              // Marcar como indexado para evitar duplicados
+              await req.payload.update({
+                collection: 'compras',
+                id: doc.id,
+                data: {
+                  cxpIndexed: true,
+                }
+              });
+              console.log(`[Purchases] CxP creada exitosamente.`);
+
+              // 4. Si es de CONTADO, registrar el PAGO automático - Fase 33
+              if (doc.paymentCondition === 'contado' && doc.paymentDetails) {
+                console.log(`[Purchases] Registrando pago automático por compra de CONTADO...`);
+                await req.payload.create({
+                  collection: 'pagos-compras',
+                  data: {
+                    cxp: doc.id, // Veremos si esto vincula bien o necesitamos el ID de la CxP creada arriba
+                    supplier: typeof doc.supplier === 'object' ? doc.supplier.id : doc.supplier,
+                    date: doc.date || new Date(),
+                    totalAmountBase: doc.totalAmount, // Pago total
+                    methods: [
+                      {
+                        method: doc.paymentDetails.method,
+                        currency: doc.paymentDetails.currency,
+                        amount: doc.paymentDetails.amount,
+                        exchangeRate: doc.paymentDetails.exchangeRate || 1,
+                      }
+                    ],
+                    paymentScreenshots: (doc.paymentDetails.paymentImages || []).map((img: any) => ({
+                      image: typeof img.image === 'object' ? img.image.id : img.image 
+                    })),
+                    notes: `Pago automático (Contado) - Factura ${doc.invoiceNumber}`,
+                  }
+                });
+                console.log(`[Purchases] Pago de contado registrado.`);
+              }
+            } catch (err: any) {
+              console.error(`[Purchases] CRÍTICO: Error creando CxP/Pago:`, err);
+              throw new Error(`Error al generar las cuentas por pagar de esta compra: ${err.message}`);
+            }
+          }
+          } catch (fatalErr: any) {
+            // Compensación: devolver la compra a 'draft' para que el estado refleje
+            // que la operación NO se aplicó y la recepción quede libre para reintento.
+            // ponytail: revierte status+flag, NO los inventory-movements ya aplicados
+            // en items previos de un lote multi-ítem (reversión total exige transacción
+            // Mongo => replica set, no disponible en este deploy standalone).
+            try {
+              const comprasModel = (req.payload as any).collections['compras'].Model;
+              await comprasModel.updateOne(
+                { _id: doc.id },
+                { $set: { status: 'draft', cxpIndexed: false } }
+              );
+              console.error(`[Purchases] Compra ${doc.invoiceNumber || doc.id} revertida a 'draft' tras fallo.`);
+            } catch (revertErr) {
+              console.error(`[Purchases] No se pudo revertir la compra a 'draft':`, revertErr);
+            }
+            throw fatalErr;
+          }
+        }
+      }
+    ]
+  },
+  fields: [
+    {
+      name: 'printButton',
+      type: 'ui',
+      admin: {
+        position: 'sidebar',
+        components: {
+          Field: PrintPurchaseButton,
+        }
+      }
+    },
+    {
+      name: 'invoiceNumber',
+      type: 'text',
+      required: true,
+      label: 'Número de Factura',
+    },
+    {
+      name: 'supplier',
+      label: 'Proveedor',
+      type: 'relationship',
+      relationTo: 'proveedores',
+      required: true,
+      admin: {
+        position: 'sidebar',
+      }
+    },
+    {
+      name: 'receptionSource',
+      label: 'Vincular a Recepción',
+      type: 'relationship',
+      relationTo: 'receptions',
+      required: false,
+      admin: {
+        position: 'sidebar',
+        description: 'Si vinculas una recepción, el stock se moverá de Reception a Sala automáticamente.',
+      }
+    },
+    {
+      name: 'date',
+      type: 'date',
+      label: 'Fecha de Compra',
+      required: true,
+      defaultValue: () => new Date(),
+      admin: {
+        position: 'sidebar',
+        date: {
+          pickerAppearance: 'dayOnly',
+          displayFormat: 'dd/MM/yyyy',
+        },
+      }
+    },
+    {
+      name: 'status',
+      type: 'select',
+      label: 'Estado',
+      required: true,
+      defaultValue: 'draft',
+      options: [
+        { label: 'Borrador', value: 'draft' },
+        { label: 'Completada', value: 'completed' },
+      ],
+      admin: {
+        position: 'sidebar',
+        description: 'Al marcar como Completada, se generarán los movimientos de inventario automáticamente. Esta acción no se puede deshacer de forma automática.',
+      }
+    },
+    {
+      name: 'dueDate',
+      type: 'date',
+      label: 'Fecha de Vencimiento',
+      required: false,
+      admin: {
+        position: 'sidebar',
+        description: 'Plazo para pagar la factura.',
+        date: {
+          pickerAppearance: 'dayOnly',
+          displayFormat: 'dd/MM/yyyy',
+        },
+      }
+    },
+    {
+      name: 'cxpIndexed',
+      type: 'checkbox',
+      label: 'Indexado en CxP',
+      defaultValue: false,
+      admin: {
+        hidden: true,
+      }
+    },
+    {
+      name: 'warehouse',
+      label: 'Almacén de Destino',
+      type: 'select',
+      required: true,
+      defaultValue: 'MAIN',
+      options: [
+        { label: 'Sala de Ventas (Disponible)', value: 'MAIN' },
+        { label: 'Recepción (Staging)', value: 'RECEPTION' },
+        { label: 'Showroom (Exhibición)', value: 'SHOWROOM' },
+        { label: 'Mermas / Dañados', value: 'DAMAGED' },
+      ],
+      admin: {
+        position: 'sidebar',
+        description: 'Define dónde se guardará físicamente la mercancía comprada.',
+      }
+    },
+    {
+      name: 'subtotal',
+      type: 'number',
+      label: 'Subtotal Bruto',
+      admin: {
+        readOnly: true,
+        position: 'sidebar',
+      }
+    },
+    {
+      name: 'totalExento',
+      type: 'number',
+      label: 'Total Exento (0%)',
+      admin: {
+        readOnly: true,
+        position: 'sidebar',
+      }
+    },
+    {
+      name: 'baseImponible',
+      type: 'number',
+      label: 'Base Imponible (Gravable)',
+      admin: {
+        readOnly: true,
+        position: 'sidebar',
+      }
+    },
+    {
+      name: 'taxRate',
+      type: 'number',
+      label: 'Impuestos aplicados (%)',
+      defaultValue: 16,
+      admin: {
+        position: 'sidebar',
+        description: 'Porcentaje de impuestos de la factura',
+      }
+    },
+    {
+      name: 'taxAmount',
+      type: 'number',
+      label: 'Monto de Impuestos',
+      admin: {
+        readOnly: true,
+        position: 'sidebar',
+      }
+    },
+    {
+      name: 'totalAmount',
+      type: 'number',
+      label: 'Monto Total de la Factura',
+      admin: {
+        readOnly: true,
+        position: 'sidebar',
+      }
+    },
+    {
+      name: 'invoiceImages',
+      label: 'Galería de Imágenes de la Factura (Evidencias)',
+      type: 'array',
+      admin: {
+        position: 'sidebar',
+      },
+      fields: [
+        {
+          name: 'image',
+          type: 'upload',
+          relationTo: 'financial-docs',
+          required: true,
+        }
+      ]
+    },
+    {
+      name: 'paymentCondition',
+      label: 'Condición de Pago',
+      type: 'select',
+      defaultValue: 'credito',
+      required: true,
+      options: [
+        { label: 'Contado (Cobro inmediato)', value: 'contado' },
+        { label: 'Crédito (A cuenta por pagar)', value: 'credito' },
+      ],
+      admin: {
+        position: 'sidebar',
+      }
+    },
+    {
+      name: 'paymentDetails',
+      label: 'Datos del Pago (Solo si es Contado)',
+      type: 'group',
+      admin: {
+        condition: (data) => data.paymentCondition === 'contado',
+        position: 'sidebar',
+      },
+      fields: [
+        {
+          name: 'method',
+          label: 'Método',
+          type: 'select',
+          options: [
+            { label: 'Efectivo Cash', value: 'cash' },
+            { label: 'Zelle', value: 'zelle' },
+            { label: 'Transferencia', value: 'transfer' },
+            { label: 'Bs / Pago Móvil', value: 'pagomovil' },
+          ],
+        },
+        {
+          type: 'row',
+          fields: [
+            {
+              name: 'currency',
+              label: 'Moneda',
+              type: 'select',
+              options: [
+                { label: 'USD', value: 'USD' },
+                { label: 'VES', value: 'VES' },
+              ],
+              admin: { width: '50%' }
+            },
+            {
+              name: 'amount',
+              label: 'Monto',
+              type: 'number',
+              admin: { width: '50%' }
+            },
+          ]
+        },
+        {
+          name: 'exchangeRate',
+          label: 'Tasa Cambio (si aplica)',
+          type: 'number',
+        },
+        {
+          name: 'paymentImages',
+          label: 'Galería de Pago',
+          type: 'array',
+          fields: [
+            {
+              name: 'image',
+              type: 'upload',
+              relationTo: 'financial-docs',
+              required: true,
+            }
+          ]
+        }
+      ]
+    },
+    {
+      name: 'printOptions',
+      label: 'Opciones de Impresión (Avanzado)',
+      type: 'group',
+      admin: {
+        position: 'sidebar',
+      },
+      fields: [
+        {
+          name: 'overrideLogo',
+          label: 'Logo Alternativo (Solo esta compra)',
+          type: 'upload',
+          relationTo: 'media',
+        },
+        {
+          name: 'showPrices',
+          label: 'Mostrar Precios en Impresión',
+          type: 'checkbox',
+          defaultValue: true,
+        },
+        {
+          name: 'primaryColor',
+          label: 'Color Primario (Solo esta compra)',
+          type: 'text',
+          admin: {
+            description: 'Ej: #ff0000 para rojo. Sobreescribe el de la plantilla.',
+          }
+        },
+        {
+          name: 'secondaryColor',
+          label: 'Color de Fondo de Bloques (Solo esta compra)',
+          type: 'text',
+        },
+        {
+          name: 'customFooter',
+          label: 'Nota / Pie de Página Especial',
+          type: 'textarea',
+          admin: {
+            placeholder: 'Ej: Factura pagada por adelantado. Entregar a nombre de...',
+          }
+        }
+      ]
+    },
+    {
+      name: 'items',
+      label: 'Ítems comprados',
+      type: 'array',
+      required: true,
+      minRows: 1,
+      validate: (value: any) => {
+        if (!value || !Array.isArray(value)) return true;
+        for (const item of value) {
+          const qty = Number(item.quantity) || 0;
+          const cost = Number(item.unitCost) || 0;
+          const price = Number(item.newPrice) || 0;
+          if (qty <= 0) {
+             return `Error: La cantidad comprada debe ser mayor a 0.`;
+          }
+          if (cost < 0) {
+             return `Error: El costo unitario no puede ser negativo.`;
+          }
+          if (item.newProfitMargin !== undefined && item.newProfitMargin !== null && Number(item.newProfitMargin) < -100) {
+             return `Error: El margen de ganancia no puede ser menor a -100%.`;
+          }
+          if (price > 0 && price < cost) {
+            return `Error: El precio de venta ($${price}) no puede ser menor al costo ($${cost}) en uno de los productos.`;
+          }
+        }
+        return true;
+      },
+      hooks: {
+        beforeChange: [
+          async ({ value, req }) => {
+            if (!value || !Array.isArray(value)) return value;
+            
+            return await Promise.all(value.map(async (item: any) => {
+              const productId = typeof item.product === 'object' ? item.product.id : item.product;
+              if (!productId) return item;
+
+              // Si es una carga nueva y faltan los datos "current", traerlos del producto
+              if (!item.currentPrice || !item.currentProfitMargin) {
+                const prod = await req.payload.findByID({
+                  collection: 'productos',
+                  id: productId,
+                  depth: 0,
+                });
+                if (prod) {
+                  item.currentPrice = prod.price || 0;
+                  item.currentProfitMargin = prod.profitMargin || 0;
+
+                  // Lógica de utilidad base si no tiene nueva utilidad ni nuevo precio
+                  if (!item.newProfitMargin && !item.newPrice) {
+                    item.newProfitMargin = prod.profitMargin || 0;
+                    item.newPrice = round2(Number(item.unitCost) * (1 + (item.newProfitMargin / 100)));
+                  }
+                }
+              }
+
+              // Sincronización final antes de guardar si el usuario editó uno solo
+              const cost = Number(item.unitCost) || 0;
+              if (item.newProfitMargin && !item.newPrice) {
+                item.newPrice = round2(cost * (1 + (Number(item.newProfitMargin) / 100)));
+              } else if (item.newPrice && (!item.newProfitMargin || item.newProfitMargin === 0)) {
+                item.newProfitMargin = cost > 0 ? round2(((Number(item.newPrice) / cost) - 1) * 100) : 0;
+              }
+
+              return item;
+            }));
+          }
+        ]
+      },
+      fields: [
+        {
+          name: 'product',
+          type: 'relationship',
+          relationTo: 'productos',
+          required: true,
+          label: 'Producto',
+        },
+        {
+          type: 'row',
+          fields: [
+            {
+              name: 'quantity',
+              type: 'number',
+              required: true,
+              min: 0,
+              label: 'Cantidad',
+              hooks: {
+                beforeChange: [({ value }) => round4(value)],
+              },
+              admin: {
+                width: '33%',
+              }
+            },
+            {
+              name: 'unitCost',
+              type: 'number',
+              required: true,
+              min: 0,
+              label: 'Costo Unitario',
+              hooks: {
+                beforeChange: [({ value }) => round2(value)],
+              },
+              admin: {
+                width: '33%',
+              }
+            },
+            {
+              name: 'totalLine',
+              type: 'number',
+              label: 'Total Línea',
+              admin: {
+                readOnly: true,
+                width: '33%',
+              }
+            },
+            {
+              name: 'tasaIva',
+              type: 'select',
+              label: 'IVA %',
+              defaultValue: '16',
+              required: true,
+              options: [
+                { label: 'G (16%)', value: '16' },
+                { label: 'R (8%)', value: '8' },
+                { label: 'E (Exento)', value: '0' },
+              ],
+              admin: {
+                width: '50%',
+              }
+            },
+            {
+              name: 'esGravable',
+              type: 'checkbox',
+              label: 'Gravable',
+              defaultValue: true,
+              admin: {
+                width: '50%',
+                description: 'Desmarcar si el producto no genera IVA.',
+              }
+            },
+            {
+              name: 'lotNumber',
+              type: 'text',
+              label: 'Lote',
+              admin: { width: '25%' }
+            },
+            {
+              name: 'expiryDate',
+              type: 'date',
+              label: 'Vencimiento',
+              admin: { 
+                width: '25%',
+                date: { pickerAppearance: 'dayOnly', displayFormat: 'dd/MM/yyyy' }
+              }
+            }
+          ]
+        },
+        {
+          type: 'row',
+          fields: [
+            {
+              name: 'currentPrice',
+              label: 'Precio Actual ($)',
+              type: 'number',
+              admin: {
+                readOnly: true,
+                width: '15%',
+                description: 'Precio de venta actual en el maestro.',
+              }
+            },
+            {
+              name: 'currentProfitMargin',
+              label: 'Utilidad Actual (%)',
+              type: 'number',
+              admin: {
+                readOnly: true,
+                width: '15%',
+                description: 'Margen de ganancia actual.',
+              }
+            },
+            {
+              name: 'newProfitMargin',
+              label: '% Nueva Utilidad',
+              type: 'number',
+              required: false,
+              min: -100,
+              admin: {
+                width: '35%',
+                description: 'Ajuste el porcentaje deseado para recalcular el precio.',
+                components: {
+                  Field: PriceUtilitySync,
+                }
+              }
+            },
+            {
+              name: 'newPrice',
+              label: 'Nuevo Precio Venta ($)',
+              type: 'number',
+              required: false,
+              admin: {
+                width: '35%',
+                description: 'Ajuste el precio final para recalcular la utilidad.',
+                components: {
+                  Field: PriceUtilitySync,
+                }
+              }
+            },
+          ]
+        }
+      ]
+    },
+  ],
+};
+
+export default Purchases;
