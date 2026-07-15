@@ -1,0 +1,34 @@
+name: Deploy Quality
+
+on:
+  push:
+    branches: [quality]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-quality-backend
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: SSH deploy (pull + build + restart)
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.SSH_HOST }}
+          username: ${{ secrets.SSH_USER }}
+          key: ${{ secrets.SSH_KEY }}
+          port: ${{ secrets.SSH_PORT }}
+          command_timeout: 20m
+          script: |
+            sudo -u remoto bash -lc '
+              set -e
+              cd /home/remoto/webloan/front_back/backend
+              git fetch origin quality
+              git reset --hard origin/quality
+              yarn install --frozen-lockfile
+              yarn build
+              pm2 restart backend --update-env || pm2 start yarn --name backend -- serve
+              pm2 save
+            '
