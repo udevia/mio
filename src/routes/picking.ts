@@ -1,6 +1,5 @@
 import { Router } from 'express';
 import payload from 'payload';
-import { getStatusIdByName, STATUS_NAME } from '../constants/order-status';
 
 const pickingRouter = Router();
 
@@ -8,10 +7,7 @@ pickingRouter.get('/lista', async (req: any, res) => {
   console.log('>>> [PICKING API] PUERTA ABIERTA - INICIANDO BUSQUEDA <<<');
   try {
     // 1. Usar el ID comprobado en purchase-suggestion
-    const FACTURADO_ID = await getStatusIdByName(STATUS_NAME.FACTURADO);
-    if (!FACTURADO_ID) {
-      return res.status(500).json({ error: 'No existe el estado "Facturado" en el sistema.' });
-    }
+    const FACTURADO_ID = '6938caf5d53520e0e78eb852';
 
     // 2. Buscar Órdenes (Usaremos 'payload' directo como en purchase-suggestion)
     // Buscamos sin filtro de usuario primero para asegurar que los datos existen
@@ -99,7 +95,8 @@ pickingRouter.post('/mark-packed', async (req: any, res) => {
 
     try {
         // 1. Usar el ID exacto del estado "Embalado" proporcionado
-        const nextStatusId = await getStatusIdByName(STATUS_NAME.EMBALADO);
+        const EMBALADO_ID = '65c59e79ae695154d2f395bc';
+        const nextStatusId = EMBALADO_ID;
 
         // 2. Actualizar la Orden (removido pickingDate porque no está en el esquema de la BD)
         const updatedOrder = await payload.update({
