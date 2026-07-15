@@ -20,7 +20,6 @@ import cxpReportsRouter from "./routes/cxp-reports";
 import printEngineRouter from "./routes/print-engine";
 import purchaseSuggestionRouter from "./routes/purchase-suggestion";
 import pickingRouter from "./routes/picking";
-import pedidosRouter from "./routes/pedidos";
 import lotManagementRouter from "./routes/lot-management";
 import reportEngineV2Router from "./routes/report-engine-v2";
 
@@ -2156,9 +2155,6 @@ payload.init({
     
     app.use("/api/sistema-picking", pickingRouter);
     payload.logger.info("Rutas de picking registradas en /api/sistema-picking/lista");
-
-    app.use("/api/pedidos", pedidosRouter);
-    payload.logger.info("Rutas de pre-venta registradas en /api/pedidos");
 
     // Iniciar sincronización automática con A2 Softway
     startAutoSync();

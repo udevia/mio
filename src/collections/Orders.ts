@@ -563,10 +563,6 @@ const beforeChangeHook: CollectionBeforeChangeHook = async ({
             throw new Error(`El producto "${prod.title}" no tiene un precio válido. Por favor, elimínalo de tu carrito.`);
           }
 
-          // Pre-venta: C (precio<costo), D (existencia) y E (coherencia de precio)
-          // NO se validan al tomar el pedido. Se validan al FACTURAR (despacho
-          // parcial si falta stock, precio recalculado a la tasa del día).
-          if (!data.esPreventa) {
           // C. Validar Precio nunca inferior al Costo
           if (costoActual > 0 && precioActual < costoActual) {
             console.error(`[Orders] VENTA RECHAZADA: El precio de ${prod.title} ($${precioActual}) es inferior a su costo ($${costoActual})`);
@@ -607,7 +603,6 @@ const beforeChangeHook: CollectionBeforeChangeHook = async ({
             console.warn(`[Orders] VENTA RECHAZADA: Cambio de precio en ${prod.title}. DB: ${precioActual}, Carrito: ${precioCarrito}`);
             throw new Error(`El precio del producto "${prod.title}" ha cambiado de $${precioCarrito} a $${precioActual}. Por favor refresca tu carrito.`);
           }
-          } // fin if (!data.esPreventa)
         }
       }
       console.log(`[Orders] Validación completada exitosamente.`);
@@ -670,9 +665,8 @@ const beforeChangeHook: CollectionBeforeChangeHook = async ({
     const netPaidBs = totalPaidBs - totalChangeBs;
     console.log(`[Orders] Resumen de Caja: Recibido Bs ${totalPaidBs.toFixed(2)}, Devuelto Bs ${totalChangeBs.toFixed(2)}, Neto Bs ${netPaidBs.toFixed(2)}`);
     
-    // Solo validar si hay algún intento de pago o si el total es > 0.
-    // Pre-venta: sin pago al crear el pedido (se cobra al facturar) -> no validar.
-    if (!data.esPreventa && orderTotalBs > 0.10) {
+    // Solo validar si hay algún intento de pago o si el total es > 0
+    if (orderTotalBs > 0.10) {
       if (netPaidBs < (orderTotalBs - 0.50)) {
         const missingBs = (orderTotalBs - netPaidBs).toFixed(2);
         const missingUsd = (Number(missingBs) / activeRateForUSD).toFixed(2);
@@ -808,7 +802,7 @@ const afterChangeHook: CollectionAfterChangeHook = async ({
     // ─────────────────────────────────────────────────────────────────────────────
     // Nuevo: Lógica de Deducción de Inventario en Kardex (Creación)
     // ─────────────────────────────────────────────────────────────────────────────
-    if (!doc.esPreventa && doc.products && Array.isArray(doc.products)) {
+    if (doc.products && Array.isArray(doc.products)) {
       console.log(`[Orders] Generando rebaja de inventario en Kardex para orden ${doc.number || doc.id}`);
       for (const item of doc.products) {
         const qty = Number(item.quantity) || 0;
@@ -875,8 +869,6 @@ const afterChangeHook: CollectionAfterChangeHook = async ({
           throw new Error(`Error reservando inventario del producto ${productId}: ${kardexErr.message || 'Desconocido'}`);
         }
       }
-    } else if (doc.esPreventa) {
-      console.log(`[Orders] Pre-venta: pedido ${doc.number || doc.id} creado SIN descontar stock (se descuenta al facturar).`);
     } else {
       console.log(`[Orders] Kardex: No hay productos para rebajar en la orden ${doc.number}`);
     }
@@ -896,138 +888,8 @@ const afterChangeHook: CollectionAfterChangeHook = async ({
 
         const statusName = statusDoc?.name?.toLowerCase() || '';
         const isCancellation = statusName.includes('anulad') || statusName.includes('cancelad');
-        const isFacturado = statusName.includes('facturad');
 
-        // Pre-venta: el stock se descuenta al FACTURAR (no al tomar el pedido).
-        // Despacho parcial: si no alcanza, se descuenta lo disponible y se loguea el faltante.
-        // Gate !stockAplicado: evita doble descuento si se re-transiciona a Facturado (#4).
-        // ponytail: combos no se expanden aquí (mayoreo rara vez usa combos); si hiciera
-        // falta, replicar la lógica de componentes del create.
-        if (statusDoc && isFacturado && doc.esPreventa && !doc.stockAplicado && doc.products && Array.isArray(doc.products)) {
-          console.log(`[Orders] Pre-venta: facturando pedido ${doc.number || doc.id}. Descontando stock (despacho parcial)...`);
-          // #5: al facturar se recalcula el precio de cada línea al precio ACTUAL
-          // del producto (el del pedido era referencial) y se valida > 0. El total
-          // se recomputa como subtotal de productos con la tasa del día.
-          // ponytail: recalcula subtotal de productos; NO reaplica IVA/envío/cupón
-          // (esa fórmula vive en el front). Para pre-venta mayorista el total es el
-          // subtotal; si se requiere IVA/envío al facturar, centralizar esa fórmula.
-          let nuevoSubtotal = 0;
-          const lineasActualizadas: any[] = [];
-          for (const item of doc.products) {
-            const qty = Number(item.quantity) || 0;
-            if (qty <= 0) { lineasActualizadas.push(item); continue; }
-            const productRef = Array.isArray(item.product) ? item.product[0] : item.product;
-            const productId = typeof productRef === 'object' ? productRef?.id || productRef?._id : productRef;
-            if (!productId) { lineasActualizadas.push(item); continue; }
-            try {
-              const prod = await req.payload.findByID({ collection: 'productos', id: productId, depth: 0 });
-              // Precio actual: sale_price si es > 0, si no price. Validar > 0.
-              const precioActual = Number(prod?.sale_price) > 0 ? Number(prod.sale_price) : (Number(prod?.price) || 0);
-              if (precioActual <= 0) {
-                throw new Error(`El producto "${prod?.title || productId}" no tiene precio válido; no se puede facturar.`);
-              }
-              if (Number(item.price) !== precioActual) {
-                console.log(`[Orders] Pre-venta facturación: precio de ${prod?.title || productId} recalculado ${item.price} → ${precioActual}`);
-              }
-              nuevoSubtotal += precioActual * qty;
-              lineasActualizadas.push({ ...item, price: precioActual });
-
-              const disponible = Number(prod?.stockMain) || 0;
-              const aDescontar = Math.min(qty, disponible); // despacho parcial
-              if (aDescontar < qty) {
-                console.warn(`[Orders] Pre-venta DESPACHO PARCIAL: ${prod?.title || productId} pedido ${qty}, disponible ${disponible}, se descuenta ${aDescontar}. Faltan ${qty - aDescontar}.`);
-              }
-              if (aDescontar > 0) {
-                await req.payload.create({
-                  collection: 'inventory-movements',
-                  req,
-                  data: {
-                    product: String(productId),
-                    type: 'out',
-                    concept: 'order',
-                    warehouse: 'MAIN',
-                    quantity: aDescontar,
-                    referenceDocument: `Pedido facturado: ${doc.number || doc.id}`,
-                    user: req.user ? { relationTo: req.user.collection || 'users', value: req.user.id } : null,
-                    notes: `Salida por facturación de pedido pre-venta ${doc.number || doc.id}${aDescontar < qty ? ' (parcial)' : ''}`,
-                  }
-                });
-              }
-            } catch (factErr: any) {
-              console.error(`[Orders] Error facturando pre-venta. Prod: ${productId}`, factErr);
-              throw new Error(`Error al facturar el pedido: ${factErr.message}`);
-            }
-          }
-          // Persistir precio recalculado + total + tasa + stockAplicado (Model crudo, sin re-disparar hooks).
-          try {
-            const rate = Number(doc.exchangeRate) > 0 ? Number(doc.exchangeRate) : 1;
-            const totalFinal = round2(nuevoSubtotal);
-            const OrdersModel = (req.payload as any).collections?.['ordenes']?.Model;
-            if (OrdersModel) {
-              await OrdersModel.updateOne(
-                { _id: doc.id },
-                { $set: { stockAplicado: true, products: lineasActualizadas, total: String(totalFinal), totalBs: round2(totalFinal * rate) } }
-              );
-            }
-          } catch (e) {
-            console.error('[Orders] No se pudo persistir recálculo/stockAplicado:', e);
-          }
-        }
-
-        // ── Reversión por anulación ──
-        // Pre-venta: revertir SOLO si ya se había descontado (al facturar) y por la
-        // cantidad REALMENTE descontada (movimientos reales), no item.quantity (#3/#8).
-        if (statusDoc && isCancellation && doc.esPreventa) {
-          if (doc.stockAplicado) {
-            console.log(`[Orders] Pre-venta anulada ${doc.number || doc.id}: revirtiendo stock realmente descontado...`);
-            try {
-              const movs = await req.payload.find({
-                collection: 'inventory-movements',
-                where: {
-                  and: [
-                    { referenceDocument: { contains: String(doc.number || doc.id) } },
-                    { type: { equals: 'out' } },
-                    { concept: { equals: 'order' } },
-                  ],
-                },
-                limit: 500,
-                depth: 0,
-              });
-              const byProduct: Record<string, number> = {};
-              for (const m of (movs.docs || [])) {
-                const pid = typeof (m as any).product === 'object' ? (m as any).product?.id : (m as any).product;
-                if (!pid) continue;
-                // Los movimientos 'out' se guardan con cantidad negativa (Kardex);
-                // usamos abs para reponer exactamente lo que salió.
-                byProduct[pid] = (byProduct[pid] || 0) + Math.abs(Number((m as any).quantity) || 0);
-              }
-              for (const [pid, q] of Object.entries(byProduct)) {
-                if (q <= 0) continue;
-                await req.payload.create({
-                  collection: 'inventory-movements',
-                  req,
-                  data: {
-                    product: String(pid),
-                    type: 'in',
-                    concept: 'cancellation',
-                    warehouse: 'MAIN',
-                    quantity: q,
-                    referenceDocument: `Anulación Pedido: ${doc.number || doc.id}`,
-                    user: req.user ? { relationTo: req.user.collection || 'users', value: req.user.id } : null,
-                    notes: `Reversión de pre-venta anulada ${doc.number || doc.id} (cantidad real descontada)`,
-                  },
-                });
-              }
-              const OrdersModel = (req.payload as any).collections?.['ordenes']?.Model;
-              if (OrdersModel) await OrdersModel.updateOne({ _id: doc.id }, { $set: { stockAplicado: false } });
-            } catch (revErr: any) {
-              console.error(`[Orders] Error revirtiendo pre-venta anulada:`, revErr);
-              throw new Error(`Error al revertir el pedido anulado: ${revErr.message}`);
-            }
-          } else {
-            console.log(`[Orders] Pre-venta anulada ${doc.number || doc.id}: no había descontado stock, no se revierte.`);
-          }
-        } else if (statusDoc && isCancellation) {
+        if (statusDoc && isCancellation) {
           console.log(`[Orders] Orden ${doc.number || doc.id} anulada (estado: ${statusDoc.name}). Generando reversión en Kardex...`);
           if (doc.products && Array.isArray(doc.products)) {
             for (const item of doc.products) {
@@ -1347,15 +1209,6 @@ const Orders: CollectionConfig = {
   admin: {
     useAsTitle: "number",
     hidden: ({ user }: { user: any }) => !user?.menuConfig?.showSales,
-    // Columnas visibles en la lista de gestión (status, total, vendedor, pre-venta, fecha).
-    defaultColumns: [
-      "number",
-      "status",
-      "total",
-      "vendedorCodigo",
-      "esPreventa",
-      "createdAt",
-    ],
   },
   hooks: {
     beforeChange: [beforeChangeHook],
@@ -1483,47 +1336,6 @@ const Orders: CollectionConfig = {
       admin: {
         position: "sidebar",
         description: "Código del vendedor asociado a esta orden",
-      },
-    },
-    {
-      // Pre-venta (venta en calle): el pedido se crea sin pago y sin descontar
-      // stock; el descuento y el cobro ocurren al facturar. Ver docs/FLUJO-PREVENTA.md
-      name: "esPreventa",
-      label: "Es pedido de pre-venta",
-      type: "checkbox",
-      defaultValue: false,
-      admin: {
-        position: "sidebar",
-        description: "Pedido tomado por un vendedor en calle (cobro contra entrega)",
-      },
-    },
-    {
-      // Marca si esta orden ya aplicó su descuento de stock (pre-venta: se aplica
-      // al facturar). Evita doble descuento (re-facturar) y reversión de stock que
-      // nunca se descontó (anular un pedido no facturado). Ver docs/QA-PREVENTA-BUGS.md
-      name: "stockAplicado",
-      label: "Stock descontado",
-      type: "checkbox",
-      defaultValue: false,
-      admin: {
-        position: "sidebar",
-        readOnly: true,
-        description: "Indica si el inventario del pedido ya fue descontado (al facturar)",
-      },
-    },
-    {
-      // Idempotencia real para evitar pedidos duplicados (reintentos / offline).
-      // UUID generado por el cliente; el endpoint /api/pedidos deduplica por este valor.
-      name: "idempotencyKey",
-      label: "Clave de idempotencia",
-      type: "text",
-      required: false,
-      unique: true,
-      index: true,
-      admin: {
-        position: "sidebar",
-        readOnly: true,
-        description: "Identificador único del pedido para evitar duplicados",
       },
     },
     {
