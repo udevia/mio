@@ -129,6 +129,26 @@ const Purchases: CollectionConfig = {
           data.totalAmount = round2(totalExento + baseImponible + totalIva);
         }
 
+        // Validación al COMPLETAR: cantidad y costo unitario > 0. Va en beforeChange
+        // (no en el validate del campo) porque Payload saltea la validación de campo en
+        // los guardados en borrador, y esta colección guarda en modo draft.
+        if (
+          data.status === 'completed' &&
+          originalDoc?.status !== 'completed' &&
+          Array.isArray(data.items)
+        ) {
+          for (const item of data.items) {
+            const q = Number(item.quantity) || 0;
+            const c = Number(item.unitCost) || 0;
+            if (q <= 0) {
+              throw new Error('La cantidad comprada debe ser mayor a 0 en todos los ítems.');
+            }
+            if (c <= 0) {
+              throw new Error('El costo unitario debe ser mayor a 0 en todos los ítems.');
+            }
+          }
+        }
+
         // GUARD DE ATOMICIDAD (Camino A+guard): si esta compra está vinculada a una
         // Recepción y va a pasar a 'completed', validar que RECEPTION tenga stock
         // suficiente ANTES de que Payload commitee el cambio de estado. Sin esto, el
