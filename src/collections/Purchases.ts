@@ -42,7 +42,30 @@ const Purchases: CollectionConfig = {
   },
   hooks: {
     beforeChange: [
-      async ({ data, req }) => {
+      async ({ data, req, originalDoc }) => {
+        // F3-01: Idempotencia - No permitir doble importación
+        if (data.receptionSource) {
+           const rcId = typeof data.receptionSource === 'object' ? data.receptionSource.id : data.receptionSource;
+           // Solo bloquea si YA existe una compra COMPLETADA con esta recepción.
+           // Una compra en 'draft' (incl. una revertida por fallo en el afterChange)
+           // NO debe bloquear el reintento: de lo contrario la recepción queda
+           // "importada" para siempre tras un error que sí se revirtió.
+           const existingPurchase = await req.payload.find({
+             collection: 'compras',
+             where: {
+               and: [
+                 { receptionSource: { equals: rcId } },
+                 { status: { equals: 'completed' } },
+               ],
+             },
+             limit: 1
+           });
+
+           if (existingPurchase.docs.length > 0 && existingPurchase.docs[0].id !== originalDoc?.id) {
+             throw new Error('Esta Recepción ya fue importada en otra Compra/Factura. No se puede importar dos veces.');
+           }
+        }
+
         // Auto-precarga desde Recepción si está seleccionada y los items están vacíos
         if (data.receptionSource && (!data.items || data.items.length === 0)) {
            const rcId = typeof data.receptionSource === 'object' ? data.receptionSource.id : data.receptionSource;
@@ -105,6 +128,39 @@ const Purchases: CollectionConfig = {
           data.taxAmount = round2(totalIva); // Mantenemos taxAmount por compatibilidad pero es el totalIva
           data.totalAmount = round2(totalExento + baseImponible + totalIva);
         }
+
+        // GUARD DE ATOMICIDAD (Camino A+guard): si esta compra está vinculada a una
+        // Recepción y va a pasar a 'completed', validar que RECEPTION tenga stock
+        // suficiente ANTES de que Payload commitee el cambio de estado. Sin esto, el
+        // afterChange acreditaría MAIN y dejaría el status en 'completed' aunque el
+        // descargo de RECEPTION falle (no hay transacción real: los writes de stock en
+        // InventoryMovements son $inc crudos sin sesión y no se revierten).
+        if (
+          data.receptionSource &&
+          data.status === 'completed' &&
+          originalDoc?.status !== 'completed' &&
+          Array.isArray(data.items)
+        ) {
+          const needByProduct: Record<string, number> = {};
+          for (const item of data.items) {
+            const qty = Number(item.quantity) || 0;
+            if (qty <= 0) continue;
+            const pid = typeof item.product === 'object' ? item.product.id : item.product;
+            if (!pid) continue;
+            needByProduct[pid] = (needByProduct[pid] || 0) + qty;
+          }
+
+          for (const [pid, need] of Object.entries(needByProduct)) {
+            const prod = await req.payload.findByID({ collection: 'productos', id: pid, depth: 0 });
+            const available = Number(prod?.stockReception) || 0;
+            if (available < need) {
+              throw new Error(
+                `Stock insuficiente en RECEPCIÓN para "${prod?.title || pid}": requiere ${need}, disponible ${available}. La compra no se puede completar.`
+              );
+            }
+          }
+        }
+
         return data;
       }
     ],
@@ -116,7 +172,14 @@ const Purchases: CollectionConfig = {
 
         if (isNowCompleted && !wasCompleted && doc.items) {
           console.log(`[Purchases] Procesando compra completada ${doc.invoiceNumber}. Generando Kardex...`);
-          
+
+          // ROLLBACK COMPENSATORIO: el afterChange corre DESPUÉS de que Payload ya
+          // commiteó status='completed'. Sin transacción real (Mongo standalone), un
+          // throw aquí dejaría la compra en 'completed' y la recepción bloqueada. Por
+          // eso envolvemos todo el proceso: ante CUALQUIER error revertimos
+          // status->draft y cxpIndexed->false con el Model crudo (sin hooks, sin
+          // recursión) y re-lanzamos el error original.
+          try {
           for (const item of doc.items) {
             const qty = Number(item.quantity) || 0;
             if (qty <= 0) continue;
@@ -124,28 +187,11 @@ const Purchases: CollectionConfig = {
             const productId = typeof item.product === 'object' ? item.product.id : item.product;
             if (!productId) continue;
 
-            // 1. Crear el movimiento de inventario (Kardex)
             try {
-              await req.payload.create({
-                collection: 'inventory-movements',
-                req, // Habilitar soporte de transacción lógica
-                data: {
-                  product: productId,
-                  type: 'in',
-                  concept: 'purchase',
-                  quantity: qty,
-                  referenceDocument: `Compra: ${doc.invoiceNumber || doc.id}`,
-                  lotNumber: item.lotNumber,
-                  expiryDate: item.expiryDate,
-                  user: req.user ? {
-                    relationTo: req.user.collection || 'users',
-                    value: req.user.id
-                  } : null,
-                  notes: `Entrada por factura de compra a proveedor.`,
-                }
-              });
-
-              // Si viene de una RECEPCIÓN, debemos hacer el descargo del almacén de Recepción (Traspaso Implícito)
+              // 1. Si viene de una RECEPCIÓN, descargar PRIMERO de RECEPTION (Traspaso Implícito).
+              //    Esta es la pata validada (guard atómico $gte en InventoryMovements): debe correr
+              //    ANTES de acreditar MAIN. Si RECEPTION no alcanza, lanza aquí y MAIN nunca se infla
+              //    —mismo orden salida-primero que usa InternalTransfers—.
               if (doc.receptionSource) {
                 console.log(`[Purchases] Factura vinculada a Recepción. Descargando de RECEPTION para mover a ${doc.warehouse || 'MAIN'}...`);
                 await req.payload.create({
@@ -168,7 +214,28 @@ const Purchases: CollectionConfig = {
                 });
               }
 
-              // 2. Actualizar el Costo, Precio y Utilidad en el Producto
+              // 2. Acreditar el almacén de destino (Kardex de entrada por compra).
+              await req.payload.create({
+                collection: 'inventory-movements',
+                req, // Habilitar soporte de transacción lógica
+                data: {
+                  product: productId,
+                  type: 'in',
+                  concept: 'purchase',
+                  warehouse: doc.warehouse || 'MAIN',
+                  quantity: qty,
+                  referenceDocument: `Compra: ${doc.invoiceNumber || doc.id}`,
+                  lotNumber: item.lotNumber,
+                  expiryDate: item.expiryDate,
+                  user: req.user ? {
+                    relationTo: req.user.collection || 'users',
+                    value: req.user.id
+                  } : null,
+                  notes: `Entrada por factura de compra a proveedor.`,
+                }
+              });
+
+              // 3. Actualizar el Costo, Precio y Utilidad en el Producto
               // ⚠️ CRÍTICO: Usamos el Model directamente con $set selectivo para evitar race conditions con quantity.
               const updateData: Record<string, any> = {
                 lastPurchaseCost: Number(item.unitCost) || 0,
@@ -251,6 +318,24 @@ const Purchases: CollectionConfig = {
               console.error(`[Purchases] CRÍTICO: Error creando CxP/Pago:`, err);
               throw new Error(`Error al generar las cuentas por pagar de esta compra: ${err.message}`);
             }
+          }
+          } catch (fatalErr: any) {
+            // Compensación: devolver la compra a 'draft' para que el estado refleje
+            // que la operación NO se aplicó y la recepción quede libre para reintento.
+            // ponytail: revierte status+flag, NO los inventory-movements ya aplicados
+            // en items previos de un lote multi-ítem (reversión total exige transacción
+            // Mongo => replica set, no disponible en este deploy standalone).
+            try {
+              const comprasModel = (req.payload as any).collections['compras'].Model;
+              await comprasModel.updateOne(
+                { _id: doc.id },
+                { $set: { status: 'draft', cxpIndexed: false } }
+              );
+              console.error(`[Purchases] Compra ${doc.invoiceNumber || doc.id} revertida a 'draft' tras fallo.`);
+            } catch (revertErr) {
+              console.error(`[Purchases] No se pudo revertir la compra a 'draft':`, revertErr);
+            }
+            throw fatalErr;
           }
         }
       }
@@ -561,8 +646,18 @@ const Purchases: CollectionConfig = {
       validate: (value: any) => {
         if (!value || !Array.isArray(value)) return true;
         for (const item of value) {
+          const qty = Number(item.quantity) || 0;
           const cost = Number(item.unitCost) || 0;
           const price = Number(item.newPrice) || 0;
+          if (qty <= 0) {
+             return `Error: La cantidad comprada debe ser mayor a 0.`;
+          }
+          if (cost < 0) {
+             return `Error: El costo unitario no puede ser negativo.`;
+          }
+          if (item.newProfitMargin !== undefined && item.newProfitMargin !== null && Number(item.newProfitMargin) < -100) {
+             return `Error: El margen de ganancia no puede ser menor a -100%.`;
+          }
           if (price > 0 && price < cost) {
             return `Error: El precio de venta ($${price}) no puede ser menor al costo ($${cost}) en uno de los productos.`;
           }
@@ -625,6 +720,7 @@ const Purchases: CollectionConfig = {
               name: 'quantity',
               type: 'number',
               required: true,
+              min: 0,
               label: 'Cantidad',
               hooks: {
                 beforeChange: [({ value }) => round4(value)],
@@ -637,6 +733,7 @@ const Purchases: CollectionConfig = {
               name: 'unitCost',
               type: 'number',
               required: true,
+              min: 0,
               label: 'Costo Unitario',
               hooks: {
                 beforeChange: [({ value }) => round2(value)],
@@ -724,6 +821,7 @@ const Purchases: CollectionConfig = {
               label: '% Nueva Utilidad',
               type: 'number',
               required: false,
+              min: -100,
               admin: {
                 width: '35%',
                 description: 'Ajuste el porcentaje deseado para recalcular el precio.',

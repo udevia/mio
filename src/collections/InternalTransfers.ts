@@ -173,6 +173,11 @@ const InternalTransfers: CollectionConfig = {
               label: 'Cantidad',
               type: 'number',
               required: true,
+              min: 0,
+              validate: (value) => {
+                if (value <= 0) return 'La cantidad debe ser mayor estricto a 0. No se permiten traspasos vacíos.';
+                return true;
+              },
               hooks: {
                 beforeChange: [({ value }) => round4(value)],
               },

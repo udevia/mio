@@ -49,6 +49,78 @@ const PurchaseOrders: CollectionConfig = {
         return doc;
       }
     ],
+    beforeValidate: [
+      async ({ data, req, operation }) => {
+        if (!data) return data;
+        
+        // F6b-01: Autogenerar número de orden de forma secuencial
+        if (operation === 'create' && !data.poNumber) {
+           // Traemos los últimos 100 registros para encontrar el mayor número OC- real
+           const recentPOs = await req.payload.find({
+             collection: 'purchase-orders',
+             sort: '-createdAt',
+             limit: 200,
+           });
+           
+           let maxNum = 0;
+           for (const po of recentPOs.docs) {
+              if (po.poNumber && typeof po.poNumber === 'string' && po.poNumber.startsWith('OC-')) {
+                 const num = parseInt(po.poNumber.replace('OC-', ''), 10);
+                 if (!isNaN(num) && num > maxNum) {
+                    maxNum = num;
+                 }
+              }
+           }
+           
+           const nextNum = maxNum + 1;
+           data.poNumber = `OC-${String(nextNum).padStart(4, '0')}`;
+        }
+        
+        // Validar que el proveedor exista
+        if (data.supplier) {
+          const supplierId = typeof data.supplier === 'object' ? data.supplier.id : data.supplier;
+          const supplierExists = await req.payload.findByID({
+            collection: 'proveedores',
+            id: supplierId,
+            depth: 0,
+          }).catch(() => null);
+          
+          if (!supplierExists) {
+            throw new Error(`El proveedor seleccionado ya no existe en la base de datos.`);
+          }
+        }
+
+        // Validar items
+        if (data.items && Array.isArray(data.items)) {
+          for (const item of data.items) {
+            const qty = Number(item.quantity) || 0;
+            const cost = Number(item.estimatedCost) || 0;
+
+            if (qty <= 0) {
+              throw new Error('La cantidad pedida debe ser mayor a 0 en todos los productos.');
+            }
+            if (cost <= 0) {
+              throw new Error('El costo estimado debe ser mayor a 0 en todos los productos.');
+            }
+
+            // Validar que el producto exista
+            const productId = typeof item.product === 'object' ? item.product.id : item.product;
+            if (productId) {
+              const productExists = await req.payload.findByID({
+                collection: 'productos',
+                id: productId,
+                depth: 0,
+              }).catch(() => null);
+              
+              if (!productExists) {
+                throw new Error(`Uno de los productos seleccionados ya no existe en la base de datos.`);
+              }
+            }
+          }
+        }
+        return data;
+      }
+    ],
     beforeChange: [
       async ({ data, req, operation, originalDoc }) => {
         // Generar Título de Búsqueda (O.C. + Proveedor)
@@ -78,13 +150,11 @@ const PurchaseOrders: CollectionConfig = {
             item.totalLine = lineTotal;
             total += lineTotal;
             
-            // Si es creación, o no tiene pending asignado
-            if (item.pendingQuantity === undefined) {
-              item.pendingQuantity = item.quantity;
-            }
-            if (item.receivedQuantity === undefined) {
-              item.receivedQuantity = 0;
-            }
+            // Recalcular siempre el pending (por si compras modifica la cantidad)
+            const rcv = Number(item.receivedQuantity) || 0;
+            const requested = Number(item.quantity) || 0;
+            item.pendingQuantity = Math.max(0, requested - rcv);
+            item.receivedQuantity = rcv;
             return item;
           });
           data.totalAmount = round2(total);
@@ -129,9 +199,10 @@ const PurchaseOrders: CollectionConfig = {
       label: 'Número de Orden',
       type: 'text',
       unique: true,
-      required: true,
+      required: false,
       admin: {
-        placeholder: 'OC-0001',
+        placeholder: 'Autogenerado al guardar',
+        readOnly: true,
       }
     },
     {
@@ -252,6 +323,7 @@ const PurchaseOrders: CollectionConfig = {
               label: 'Cantidad pedida',
               type: 'number',
               required: true,
+              min: 0,
               admin: { width: '25%' }
             },
             {
@@ -259,6 +331,7 @@ const PurchaseOrders: CollectionConfig = {
               label: 'Costo Estimado ($)',
               type: 'number',
               required: true,
+              min: 0,
               admin: { width: '20%' }
             },
             {
