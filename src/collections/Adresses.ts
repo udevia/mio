@@ -9,13 +9,20 @@ const Addresses: CollectionConfig = {
   slug: "addresses",
   labels: { singular: "dirección", plural: "direcciones" },
   access: {
-    read: ({ req: { user } }): boolean => user?.addresses?.read,
+    read: ({ req: { user } }): boolean => user?.addresses?.read || true, // Permitir lectura pública
     update: ({ req: { user } }): boolean => user?.addresses?.update,
-    create: ({ req: { user } }): boolean => user?.addresses?.create,
+    create: ({ req }): boolean => {
+      // Permitir crear si no hay usuario (guest checkout) o si el usuario tiene permisos
+      if (!req || !req.user) {
+        return true; // Permitir creación para guests
+      }
+      return req.user?.addresses?.create || true;
+    },
     delete: ({ req: { user } }): boolean => user?.addresses?.delete,
   },
   admin: {
     useAsTitle: "name",
+    hidden: ({ user }: { user: any }) => !user?.menuConfig?.showSales,
   },
   fields: [
     {

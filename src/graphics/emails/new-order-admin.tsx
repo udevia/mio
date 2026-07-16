@@ -1,3 +1,5 @@
+import { CURRENT_MEDIA_URL } from '../../config/domains';
+
 export const NewOrderForAdmin = ({ order }): any => {
   return `
     <!DOCTYPE HTML PUBLIC "-//W3C//DTD XHTML 1.0 Transitional //EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
@@ -121,7 +123,7 @@ table, td { color: #000000; } #u_body a { color: #0000ee; text-decoration: under
   <tr>
     <td style="padding-right: 0px;padding-left: 0px;" align="center">
       
-      <img align="center" border="0" src="app-xyz.inverloan.com/media/SIN-FONDO-LOGO-BALYS.jpg" alt="unlayer" title="unlayer" style="outline: none;text-decoration: none;-ms-interpolation-mode: bicubic;clear: both;display: inline-block !important;border: none;height: auto;float: none;width: 100%;max-width: 500px;" width="500"/>
+      <img align="center" border="0" src="${CURRENT_MEDIA_URL}/SIN-FONDO-LOGO-BALYS.jpg" alt="unlayer" title="unlayer" style="outline: none;text-decoration: none;-ms-interpolation-mode: bicubic;clear: both;display: inline-block !important;border: none;height: auto;float: none;width: 100%;max-width: 500px;" width="500"/>
       
     </td>
   </tr>

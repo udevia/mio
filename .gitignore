@@ -164,3 +164,16 @@ dist
 *.code-workspace
 
 # End of https://www.toptal.com/developers/gitignore/api/node,visualstudiocode
+
+# --- main prod: secretos, media y basura ---
+.env*
+*.bak
+*.bak.*
+.DS_Store
+*.rar
+*.tar.gz
+package-lock.json
+src/media/*
+!src/media/.gitkeep
+media/financial/
+build/

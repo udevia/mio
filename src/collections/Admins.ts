@@ -32,6 +32,7 @@ const Admins: CollectionConfig = {
   },
   admin: {
     useAsTitle: "email",
+    hidden: ({ user }: { user: any }) => user?.menuConfig?.showAdmin === false,
   },
   access: {
     read: ({ req: { user } }): boolean => user?.users.read,
@@ -51,6 +52,86 @@ const Admins: CollectionConfig = {
       label: "Nombre",
       defaultValue: " ",
       required: true,
+    },
+    // ========== CONTROL DE VISIBILIDAD DE MENÚ (MENÚ DE NAVEGACIÓN) ==========
+    {
+      type: "group",
+      name: "menuConfig",
+      label: "Acceso a Colecciones (Menú)",
+      admin: {
+        description: "🚨 Marca los módulos que este administrador podrá ver en la barra lateral izquierda.",
+      },
+      fields: [
+        {
+          type: "row",
+          fields: [
+            {
+              name: "showInventory",
+              type: "checkbox",
+              label: "📦 Inventario (Productos, Categorías, Almacenes)",
+              defaultValue: true,
+              admin: { width: "50%" },
+            },
+            {
+              name: "showSales",
+              type: "checkbox",
+              label: "💰 Ventas (Órdenes, Clientes, Facturas)",
+              defaultValue: true,
+              admin: { width: "50%" },
+            },
+          ],
+        },
+        {
+          type: "row",
+          fields: [
+            {
+              name: "showPurchasing",
+              type: "checkbox",
+              label: "🛒 Compras (Proveedores, Compras, O.C.)",
+              defaultValue: true,
+              admin: { width: "50%" },
+            },
+            {
+              name: "showFinance",
+              type: "checkbox",
+              label: "💵 Finanzas (Pagos, CxP, Tasa de Cambio)",
+              defaultValue: true,
+              admin: { width: "50%" },
+            },
+          ],
+        },
+        {
+          type: "row",
+          fields: [
+            {
+              name: "showAI",
+              type: "checkbox",
+              label: "🤖 Agente IA e Inteligencia",
+              defaultValue: true,
+              admin: { width: "50%" },
+            },
+            {
+              name: "showUtils",
+              type: "checkbox",
+              label: "🛠️ Utilidades (Multimedia, Plantillas, CMS)",
+              defaultValue: true,
+              admin: { width: "50%" },
+            },
+          ],
+        },
+        {
+          type: "row",
+          fields: [
+            {
+              name: "showAdmin",
+              type: "checkbox",
+              label: "⚙️ Configuración y Administradores",
+              defaultValue: true,
+              admin: { width: "100%" },
+            },
+          ],
+        },
+      ],
     },
     {
       type: "group",

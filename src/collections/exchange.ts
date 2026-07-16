@@ -16,6 +16,7 @@ const Exchange: CollectionConfig = {
   },
   admin: {
     useAsTitle: "name",
+    hidden: ({ user }: { user: any }) => !user?.menuConfig?.showFinance,
   },
   fields: [
     {
@@ -26,13 +27,22 @@ const Exchange: CollectionConfig = {
     },
     {
       name: "price",
-      label: "Tasa",
+      label: "Tasa Oficial",
       type: "text",
       required: true,
     },
     {
+      name: "specialPrice",
+      label: "Tasa Especial (Recepción USD)",
+      type: "text",
+      required: false,
+      admin: {
+        description: "Esta tasa se usará solo cuando se active el modo especial (Ctrl+Shift+D) para recibir pagos en dólares a un valor distinto.",
+      }
+    },
+    {
       name: "is_active",
-      label: "Activo?",
+      label: "Activa actualmente?",
       type: "checkbox",
       defaultValue: true,
     },

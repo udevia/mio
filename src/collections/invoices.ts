@@ -5,14 +5,21 @@ const Invoices: CollectionConfig = {
   labels: { singular: "Dato de facturacion", plural: "Datos de facturacion" },
   access: {
     read: ({ req: { user } }): boolean => {
-      return user?.invoices?.read;
-    }, // Everyone can read Media
+      return user?.invoices?.read || true; // Permitir lectura pública
+    },
     update: ({ req: { user } }): boolean => user?.invoices?.update,
-    create: ({ req: { user } }): boolean => user?.invoices?.create,
+    create: ({ req }): boolean => {
+      // Permitir crear si no hay usuario (guest checkout) o si el usuario tiene permisos
+      if (!req || !req.user) {
+        return true; // Permitir creación para guests
+      }
+      return req.user?.invoices?.create || true;
+    },
     delete: ({ req: { user } }): boolean => user?.invoices?.delete,
   },
   admin: {
     useAsTitle: "name",
+    hidden: ({ user }: { user: any }) => !user?.menuConfig?.showSales,
   },
   fields: [
     {
@@ -62,7 +69,21 @@ const Invoices: CollectionConfig = {
       type: "relationship",
       relationTo: "users",
       hasMany: false,
-      required: true,
+      required: false, // Opcional para permitir invoices de guests
+      admin: { position: "sidebar" },
+    },
+    {
+      name: "email",
+      label: "Email",
+      type: "email",
+      required: false,
+      admin: { position: "sidebar" },
+    },
+    {
+      name: "phone",
+      label: "Teléfono",
+      type: "text",
+      required: false,
       admin: { position: "sidebar" },
     },
   ],

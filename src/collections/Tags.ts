@@ -15,6 +15,7 @@ const Tags: CollectionConfig = {
   },
   admin: {
     useAsTitle: "title",
+    hidden: ({ user }: { user: any }) => !user?.menuConfig?.showInventory,
   },
   fields: [
     {

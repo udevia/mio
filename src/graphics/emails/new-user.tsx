@@ -1,3 +1,5 @@
+import { CURRENT_MEDIA_URL, CURRENT_FRONTEND_URL } from '../../config/domains';
+
 export const NewUser = (name: string) => {
   return `<!DOCTYPE html>
   <html lang="es">
@@ -53,7 +55,7 @@ export const NewUser = (name: string) => {
   <body>
     <div class="data">
         <div class="contenedor">
-        <img src="https://adonai.inverloan.com/media/LOGO-TRANSPARENTE.webp" alt="Logo Inversiones Loan">
+        <img src="${CURRENT_MEDIA_URL}/LOGO-TRANSPARENTE.webp" alt="Logo Inversiones Loan">
         <h1>¡Bienvenido, ${name}!</h1>
         <p>
           Gracias por registrarte en Inversiones Loan. Estamos felices de tenerte como parte de nuestra comunidad.
@@ -70,7 +72,7 @@ export const NewUser = (name: string) => {
         <p>
           ¡Te deseamos muchas compras felices en Inversiones Loan!
         </p>
-        <a href="https://www.inverloan.com/" class="boton">Visitar la web</a>
+        <a href="${CURRENT_FRONTEND_URL}/" class="boton">Visitar la web</a>
       </div>
     </div>
   </body>

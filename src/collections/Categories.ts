@@ -15,6 +15,7 @@ const Categories: CollectionConfig = {
   },
   admin: {
     useAsTitle: "name",
+    hidden: ({ user }: { user: any }) => !user?.menuConfig?.showInventory,
   },
   fields: [
     {

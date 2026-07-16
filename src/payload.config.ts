@@ -1,5 +1,6 @@
 import { buildConfig } from "payload/config";
 import path from "path";
+import React from "react";
 import Products from "./collections/Products";
 import Users from "./collections/Users";
 import Media from "./collections/Media";
@@ -15,9 +16,57 @@ import Invoices from "./collections/invoices";
 import { Logo } from "./graphics/Logo";
 import { Icon } from "./graphics/Icon";
 import Admins from "./collections/Admins";
+import Vendedores from "./collections/Vendedores";
+import Supervisores from "./collections/Supervisores";
+import AgentConversations from "./collections/AgentConversations";
+import Settings from "./collections/Settings";
+import Coupons from "./collections/Coupons";
+import Suppliers from "./collections/Suppliers";
+import Purchases from "./collections/Purchases";
+import InventoryMovements from "./collections/InventoryMovements";
+import InventoryAdjustments from "./collections/InventoryAdjustments";
+import TransformationOrders from "./collections/TransformationOrders";
+import CxP from "./collections/CxP";
+import PurchasesPayments from "./collections/Payments";
+import Retentions from "./collections/Retentions";
+import SupplierAdvances from "./collections/Advances";
+import SupplierCreditNotes from "./collections/CreditNotes";
+import FinancialDocuments from "./collections/FinancialDocuments";
+import PrintTemplates from "./collections/PrintTemplates";
+import InternalTransfers from "./collections/InternalTransfers";
+import PurchaseOrders from "./collections/PurchaseOrders";
+import Receptions from "./collections/Receptions";
+import InventoryLots from "./collections/InventoryLots";
+import Taxes from "./collections/Taxes";
+import Banners from "./collections/Banners";
+import Brands from "./collections/Brands";
+import ReportTemplates from "./collections/ReportTemplates";
+import SellerBackups from "./collections/SellerBackups";
+import CxC from "./collections/CxC";
+import CxCPayments from "./collections/CxCPayments";
+import { ALLOWED_ORIGINS, CURRENT_BACKEND_URL } from "./config/domains";
+import POSGlobal from "./globals/POS";
+import AfterNav from "./components/AfterNav";
+import KardexReportView from "./components/KardexReportView";
+import InventoryTransformer from './components/InventoryTransformer';
+import ReportingCentral from './components/ReportingCentral';
+import PurchaseSuggestionView from './components/PurchaseSuggestionView';
+import ReceptionTool from './components/ReceptionTool';
+import PurchaseTool from './components/PurchaseTool';
+import SupplierPaymentTool from './components/SupplierPaymentTool';
+import CxPReportView from './components/CxPReportView';
+import PickingView from './components/PickingView';
+import LotRegularizer from './components/LotRegularizer';
+import ExpiryReportView from './components/ExpiryReportView';
+
+const corsOrigins: string[] = (ALLOWED_ORIGINS && Array.isArray(ALLOWED_ORIGINS) && ALLOWED_ORIGINS.length > 0) 
+  ? [...ALLOWED_ORIGINS] 
+  : ['https://loanmayorista.site', 'https://galpon.loanmayorista.site', 'http://localhost:3000', 'http://localhost:5000'];
+
+const serverURL = process.env.PAYLOAD_URL || (process.env.NODE_ENV === 'production' ? 'https://galpon.loanmayorista.site' : CURRENT_BACKEND_URL) || 'https://galpon.loanmayorista.site';
 
 export default buildConfig({
-  serverURL: process.env.PAYLOAD_URL,
+  serverURL: serverURL,
   admin: {
     user: Admins.slug,
     meta: {
@@ -26,63 +75,34 @@ export default buildConfig({
       ogImage: "/assets/logo.png",
     },
     components: {
-      graphics: {
-        Logo,
-        Icon,
-      },
+      graphics: { Logo, Icon },
+      routes: [
+        { path: '/kardex-report', Component: KardexReportView },
+        { path: '/reporting', Component: ReportingCentral },
+        { path: '/purchase-suggestion', Component: PurchaseSuggestionView },
+        { path: '/reception-tool', Component: ReceptionTool },
+        { path: '/purchase-tool', Component: PurchaseTool },
+        { path: '/supplier-payments', Component: SupplierPaymentTool },
+        { path: '/cxp-aging', Component: CxPReportView },
+        { path: '/warehouse-picking', Component: PickingView },
+        { path: '/lot-regularizer', Component: LotRegularizer },
+        { path: '/expiry-report', Component: ExpiryReportView },
+      ],
+      afterNavLinks: [AfterNav],
     },
   },
-  cors: [
-    "http://localhost:8080",
-    "https://inverloan.com",
-    "https://inverloan.com/",
-    "http://localhost:3000",
-    "https://adonai.inverloan.com",
-    "http://adonai.inverloan.com/",
-    "http://adonai.inverloan.com",
-    "https://www.adonai.inverloan.com",
-    "https://front.inverloan.com",
-    "https://www.front.inverloan.com",
-    "https://localhost:8000",
-    "http://localhost:8000",
-  ],
-  csrf: [
-    "http://localhost:8080",
-    "https://inverloan.com",
-    "https://inverloan.com/",
-    "http://localhost:3000",
-    "https://adonai.inverloan.com",
-    "http://adonai.inverloan.com/",
-    "http://adonai.inverloan.com",
-    "https://www.adonai.inverloan.com",
-    "https://front.inverloan.com",
-    "https://www.front.inverloan.com",
-    "https://localhost:8000",
-    "http://localhost:8000",
-  ],
-  rateLimit: {
-    trustProxy: true,
-  },
+  cors: corsOrigins,
+  csrf: corsOrigins,
+  rateLimit: { trustProxy: true },
   collections: [
-    Users,
-    // Add Collections here
-    Pages,
-    Products,
-    Media,
-    Categories,
-    Orders,
-    Tags,
-    Addresses,
-    paymentsGateway,
-    statusOrders,
-    Exchange,
-    Invoices,
-    Admins,
+    Users, Pages, Products, Media, Categories, Orders, Tags, Addresses, paymentsGateway, statusOrders,
+    Exchange, Invoices, Admins, Vendedores, Supervisores, AgentConversations, Settings, Coupons,
+    Suppliers, Purchases, InventoryMovements, InventoryAdjustments, TransformationOrders, CxP,
+    PurchasesPayments, Retentions, SupplierAdvances, SupplierCreditNotes, FinancialDocuments,
+    PrintTemplates, InternalTransfers, PurchaseOrders, Receptions, InventoryLots, Taxes, Brands,
+    ReportTemplates, Banners, CxC, CxCPayments, SellerBackups
   ],
-  typescript: {
-    outputFile: path.resolve(__dirname, "payload-types.ts"),
-  },
-  graphQL: {
-    schemaOutputFile: path.resolve(__dirname, "generated-schema.graphql"),
-  },
+  globals: [ POSGlobal ],
+  typescript: { outputFile: path.resolve(__dirname, "payload-types.ts") },
+  graphQL: { schemaOutputFile: path.resolve(__dirname, "generated-schema.graphql") },
 });

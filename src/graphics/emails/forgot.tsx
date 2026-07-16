@@ -1,3 +1,5 @@
+import { CURRENT_MEDIA_URL, CURRENT_FRONTEND_URL } from '../../config/domains';
+
 export const ForgotPassword = ({ req, token, user }): any => {
   return `
   <!DOCTYPE html>
@@ -54,7 +56,7 @@ export const ForgotPassword = ({ req, token, user }): any => {
 <body>
     <div class="data">
         <div class="contenedor">
-        <img src="https://adonai.inverloan.com/media/LOGO-TRANSPARENTE.webp" alt="Logo Inversiones Loan">
+        <img src="${CURRENT_MEDIA_URL}/LOGO-TRANSPARENTE.webp" alt="Logo Inversiones Loan">
         <h1>¿Has olvidado tu contraseña?</h1>
         <p>
           No te preocupes, podemos ayudarte a recuperarla.
@@ -62,7 +64,7 @@ export const ForgotPassword = ({ req, token, user }): any => {
         <p>
           Para ello, haz clic en el siguiente enlace:
         </p>
-        <a href="https://inverloan.com/nueva-contrasena?token=${token}">Recuperar contraseña</a>
+        <a href="${CURRENT_FRONTEND_URL}/nueva-contrasena?token=${token}">Recuperar contraseña</a>
         <p>
           Este enlace te llevará a una página donde podrás ingresar tu dirección de correo electrónico y generar una nueva contraseña.
         </p>
