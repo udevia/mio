@@ -179,6 +179,8 @@ const Purchases: CollectionConfig = {
           // eso envolvemos todo el proceso: ante CUALQUIER error revertimos
           // status->draft y cxpIndexed->false con el Model crudo (sin hooks, sin
           // recursión) y re-lanzamos el error original.
+          // Movimientos aplicados, para compensarlos (reverso) si algo falla luego.
+          const compensations: Array<{ product: any; type: 'in' | 'out'; warehouse: string; quantity: number; lotNumber?: any; concept: string; notes: string }> = [];
           try {
           for (const item of doc.items) {
             const qty = Number(item.quantity) || 0;
@@ -212,6 +214,7 @@ const Purchases: CollectionConfig = {
                     notes: `Descargo de Recepción para paso a Sala (Facturación final).`,
                   }
                 });
+                compensations.push({ product: productId, type: 'in', warehouse: 'RECEPTION', quantity: qty, lotNumber: item.lotNumber, concept: 'transfer', notes: `Reverso descargo RECEPTION (fallo compra ${doc.invoiceNumber || doc.id})` });
               }
 
               // 2. Acreditar el almacén de destino (Kardex de entrada por compra).
@@ -234,6 +237,7 @@ const Purchases: CollectionConfig = {
                   notes: `Entrada por factura de compra a proveedor.`,
                 }
               });
+              compensations.push({ product: productId, type: 'out', warehouse: doc.warehouse || 'MAIN', quantity: qty, lotNumber: item.lotNumber, concept: 'purchase', notes: `Reverso entrada compra (fallo ${doc.invoiceNumber || doc.id})` });
 
               // 3. Actualizar el Costo, Precio y Utilidad en el Producto
               // ⚠️ CRÍTICO: Usamos el Model directamente con $set selectivo para evitar race conditions con quantity.
@@ -320,11 +324,31 @@ const Purchases: CollectionConfig = {
             }
           }
           } catch (fatalErr: any) {
-            // Compensación: devolver la compra a 'draft' para que el estado refleje
-            // que la operación NO se aplicó y la recepción quede libre para reintento.
-            // ponytail: revierte status+flag, NO los inventory-movements ya aplicados
-            // en items previos de un lote multi-ítem (reversión total exige transacción
-            // Mongo => replica set, no disponible en este deploy standalone).
+            // Compensación de STOCK (best-effort, sin transacción real): revertir en
+            // orden inverso los inventory-movements ya aplicados, para dejar el stock
+            // como antes de la compra y evitar doble conteo al reintentar.
+            for (const comp of compensations.reverse()) {
+              try {
+                await req.payload.create({
+                  collection: 'inventory-movements',
+                  req,
+                  data: {
+                    product: comp.product,
+                    type: comp.type,
+                    warehouse: comp.warehouse,
+                    concept: comp.concept,
+                    quantity: comp.quantity,
+                    lotNumber: comp.lotNumber,
+                    user: req.user ? { relationTo: req.user.collection || 'users', value: req.user.id } : null,
+                    notes: comp.notes,
+                  }
+                });
+              } catch (compErr) {
+                console.error('[Purchases] No se pudo compensar un movimiento de stock:', compErr);
+              }
+            }
+            // Devolver la compra a 'draft': el estado refleja que la operación no quedó
+            // aplicada y la recepción queda libre para reintento.
             try {
               const comprasModel = (req.payload as any).collections['compras'].Model;
               await comprasModel.updateOne(
@@ -652,8 +676,8 @@ const Purchases: CollectionConfig = {
           if (qty <= 0) {
              return `Error: La cantidad comprada debe ser mayor a 0.`;
           }
-          if (cost < 0) {
-             return `Error: El costo unitario no puede ser negativo.`;
+          if (cost <= 0) {
+             return `Error: El costo unitario debe ser mayor a 0.`;
           }
           if (item.newProfitMargin !== undefined && item.newProfitMargin !== null && Number(item.newProfitMargin) < -100) {
              return `Error: El margen de ganancia no puede ser menor a -100%.`;
