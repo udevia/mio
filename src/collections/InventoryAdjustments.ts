@@ -202,7 +202,12 @@ const InventoryAdjustments: CollectionConfig = {
               name: 'quantity',
               type: 'number',
               required: true,
+              min: 0,
               label: 'Cantidad a ajustar',
+              validate: (value) => {
+                if (value <= 0) return 'La cantidad debe ser estrictamente mayor a 0.';
+                return true;
+              },
               hooks: {
                 beforeChange: [({ value }) => round4(value)],
               },

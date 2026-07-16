@@ -23,6 +23,29 @@ const TransformationOrders: CollectionConfig = {
     update: ({ req: { user } }) => Boolean(user),
     delete: ({ req: { user } }) => user?.collection === 'admins',
   },
+  hooks: {
+    beforeChange: [
+      ({ data, originalDoc, req, operation }) => {
+        // H-01 y H-02: Bloqueo inquebrantable de estatus "Completada"
+        if (data.status === 'completed') {
+           // H-01: No permitir inyectar "completed" al crear un borrador
+           if (operation === 'create') {
+             throw new Error('Bloqueo de Seguridad (H-01): No puedes crear una orden directamente como "Completada". Usa el estatus "Pendiente".');
+           }
+           
+           // H-02: Si se está actualizando un borrador, bloquear si no viene del Local API interno
+           if (operation === 'update' && originalDoc?.status !== 'completed') {
+             // El router de transformación usa payload.update() SIN req.user / SIN req de express.
+             // Si existe req y su payloadAPI no es 'local', significa que es un usuario humano (Admin UI o REST API).
+             if (req && req.payloadAPI !== 'local') {
+               throw new Error('Bloqueo de Seguridad (H-02): Prohibido marcar una orden como "Completada" a mano. Debes procesarla con el botón oficial de Transformación para descontar inventario.');
+             }
+           }
+        }
+        return data;
+      }
+    ]
+  },
   fields: [
     {
       name: 'status',
@@ -31,7 +54,7 @@ const TransformationOrders: CollectionConfig = {
       required: true,
       options: [
         { label: 'Pendiente (Borrador)', value: 'pending' },
-        { label: 'Completada (Inventario Afectado)', value: 'completed' },
+        { label: 'Completada (Solo vía Sistema)', value: 'completed' },
         { label: 'Cancelada', value: 'cancelled' },
       ],
       admin: {
@@ -60,11 +83,13 @@ const TransformationOrders: CollectionConfig = {
           label: 'Bultos a Transformar',
           type: 'number',
           required: true,
+          min: 0.0001,
         },
         {
           name: 'unitsPerBulto',
           type: 'number',
           required: true,
+          min: 1,
         }
       ]
     },

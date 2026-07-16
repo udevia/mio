@@ -127,6 +127,26 @@ const InventoryMovements: CollectionConfig = {
           const productModel = (req.payload as any).collections['productos'].Model;
           const warehouseField = data.warehouse || 'MAIN';
           
+          // --- NUEVO: Validaciones previas (Decimals y Positive) ---
+          if (moveQty <= 0) {
+            throw new Error('La cantidad del movimiento debe ser mayor a cero.');
+          }
+
+          const productData = await req.payload.findByID({
+            collection: 'productos',
+            id: productId,
+            depth: 0,
+          });
+
+          if (!productData) {
+            throw new Error(`Producto ${productId} no encontrado.`);
+          }
+
+          if (!productData.allowDecimals && !Number.isInteger(moveQty)) {
+            throw new Error(`El producto "${productData.title}" no permite cantidades con decimales.`);
+          }
+          // --------------------------------------------------------
+
           // Mapear el almacén del Kardex al campo real en la DB del producto
           const fieldMap: Record<string, string> = {
             'MAIN': 'stockMain',
@@ -146,13 +166,25 @@ const InventoryMovements: CollectionConfig = {
             } 
           };
 
+          // --- NUEVO: Guard atómico contra stock negativo ---
+          const query: any = { _id: productId };
+          if (data.type === 'out') {
+             // Asegurar que el bucket tenga al menos la cantidad que vamos a restar
+             query[targetField] = { $gte: Math.abs(moveQty) };
+          }
+
           const productBefore = await productModel.findOneAndUpdate(
-            { _id: productId },
+            query,
             updateObj,
             { new: false, useFindAndModify: false }
           );
 
           if (!productBefore) {
+            // Si falla, verificamos si fue por falta de stock o por inexistencia
+            const exists = await productModel.exists({ _id: productId });
+            if (exists) {
+               throw new Error(`Stock insuficiente en el almacén '${warehouseField}' para procesar la salida de ${Math.abs(moveQty)} unidades del producto '${productData?.title || productId}'.`);
+            }
             throw new Error(`Producto ${productId} no encontrado o inaccesible para actualizar stock.`);
           }
 

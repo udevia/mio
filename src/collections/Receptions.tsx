@@ -15,6 +15,68 @@ const Receptions: CollectionConfig = {
     defaultColumns: ['receptionNumber', 'purchaseOrder', 'date', 'status'],
   },
   hooks: {
+    beforeChange: [
+      async ({ data, req, operation, originalDoc }) => {
+        // F2-02: Idempotencia - No permitir alterar items de una recepción ya completada
+        if (operation === 'update' && originalDoc?.status === 'completed' && data.status === 'completed') {
+          const originalCheck = (originalDoc.items || []).map((i: any) => `${i.product?.id || i.product}-${i.quantityReceived}`).join('|');
+          const newCheck = (data.items || []).map((i: any) => `${i.product?.id || i.product}-${i.quantityReceived}`).join('|');
+          if (originalCheck !== newCheck) {
+            throw new Error('No se pueden modificar los ítems o cantidades de una recepción que ya está Completada.');
+          }
+        }
+
+        if (data.items && Array.isArray(data.items)) {
+          for (const item of data.items) {
+            const qty = Number(item.quantityReceived) || 0;
+            const price = Number(item.price) || 0;
+
+            if (qty <= 0) {
+               throw new Error('La cantidad recibida debe ser mayor a 0 (F2-03).');
+            }
+            if (price <= 0) {
+               throw new Error('El costo/precio de la factura debe ser mayor a 0 (F2-05).');
+            }
+
+            const productId = typeof item.product === 'object' ? item.product.id : item.product;
+            const poId = typeof item.sourcePurchaseOrder === 'object' ? item.sourcePurchaseOrder.id : item.sourcePurchaseOrder;
+
+            if (productId) {
+               // F2-04: Chequeo de decimales
+               const prodDoc = await req.payload.findByID({ collection: 'productos', id: productId, depth: 0 }).catch(() => null);
+               if (prodDoc && !prodDoc.allowDecimals && !Number.isInteger(qty)) {
+                  throw new Error(`El producto "${prodDoc.title || productId}" no permite cantidades con decimales.`);
+               }
+
+               // F2-06 y F2-01: Control cruzado con la OC
+               if (poId) {
+                 const poDoc = await req.payload.findByID({ collection: 'purchase-orders', id: poId, depth: 0 }).catch(() => null);
+                 if (!poDoc) throw new Error(`Orden de Compra ${poId} no encontrada.`);
+
+                 const poItem = (poDoc.items || []).find((i: any) => {
+                    const pId = typeof i.product === 'object' ? i.product.id : i.product;
+                    return pId === productId;
+                 });
+
+                 if (!poItem) {
+                    throw new Error(`El producto no pertenece a la Orden de Compra asociada (F2-06).`);
+                 }
+
+                 // Si estamos completando, verificamos si no excedemos la OC
+                 if (data.status === 'completed' && originalDoc?.status !== 'completed') {
+                    const alreadyReceived = Number(poItem.receivedQuantity) || 0;
+                    const requested = Number(poItem.quantity) || 0;
+                    if (alreadyReceived + qty > requested) {
+                       throw new Error(`Límite de O.C. alcanzado. Intentó recibir ${alreadyReceived + qty} en total, pero el pedido fue de solo ${requested} unidades (F2-01).`);
+                    }
+                 }
+               }
+            }
+          }
+        }
+        return data;
+      }
+    ],
     afterChange: [
       async ({ doc, previousDoc, req }) => {
         const isNowCompleted = doc.status === 'completed';
@@ -157,6 +219,13 @@ const Receptions: CollectionConfig = {
       relationTo: 'purchase-orders',
       hasMany: true,
       required: true,
+      filterOptions: () => {
+        return {
+          status: {
+            not_equals: 'completed',
+          },
+        };
+      },
     },
     // Componente custom oculto, dependemos del UI estándar ahora.
     {
@@ -185,8 +254,8 @@ const Receptions: CollectionConfig = {
             { name: 'product', type: 'relationship', relationTo: 'productos', required: true, admin: { hidden: true } },
             { name: 'sourcePurchaseOrder', label: 'Cod. Origen', type: 'relationship', relationTo: 'purchase-orders', admin: { width: '15%', readOnly: true } },
             { name: 'quantityExpected', label: 'Cant. Pedida', type: 'number', admin: { readOnly: true, width: '10%' } },
-            { name: 'quantityReceived', label: 'Cant. Recibida (Física)', type: 'number', required: true, admin: { width: '20%' } },
-            { name: 'price', label: 'Costo / Precio ($)', type: 'number', required: true, admin: { width: '20%' } },
+            { name: 'quantityReceived', label: 'Cant. Recibida (Física)', type: 'number', required: true, min: 0, admin: { width: '20%' } },
+            { name: 'price', label: 'Costo / Precio ($)', type: 'number', required: true, min: 0, admin: { width: '20%' } },
           ]
         },
         {
