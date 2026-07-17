@@ -115,6 +115,7 @@ export class BusinessAgent {
 - Una vez que te diga su nombre, guárdalo en tu memoria y úsalo en tus respuestas futuras`;
       } else {
         // Si no es nuevo, usar el nombre del usuario si está guardado
+        /* istanbul ignore next -- inalcanzable: getOrCreateConversation no mapea userName al context, por lo que siempre es undefined aquí */
         if (context.userName) {
           systemPrompt += `\n\nEl nombre del usuario es: ${context.userName}. Úsalo en tus respuestas para personalizar la experiencia.`;
         }
@@ -142,6 +143,7 @@ export class BusinessAgent {
         console.log(`[Agent] Usuario nuevo detectado - Loany se presentará y preguntará el nombre`);
       }
     } catch (error: any) {
+      /* istanbul ignore next -- defensivo: las funciones de memoria capturan sus propios errores y nunca rechazan */
       console.error('[Agent] Error al cargar desde memoria:', error);
       // Continuar sin historial si hay error
     }

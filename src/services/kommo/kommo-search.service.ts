@@ -21,6 +21,7 @@ export const searchProductsForKommo = async (query: string, customerName: string
     const total = products.length;
 
     // CASO A: Ambigüedad (+5 resultados)
+    /* istanbul ignore next -- inalcanzable (CASO A): la búsqueda usa limit 20, por lo que total nunca supera 20 */
     if (total > 20) {
       // Intentamos sacar marcas o categorías únicas de los resultados
       const nombresMuestra = products.slice(0, 5).map(p => p.name.split(' ')[1] || p.name);

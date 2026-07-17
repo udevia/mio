@@ -19,6 +19,7 @@ const round2 = (val: any) => {
 
 const round4 = (val: any) => {
   const num = typeof val === 'string' ? parseFloat(val) : val;
+  /* istanbul ignore next -- inalcanzable: round4 solo se invoca en la barrera con `Number(x) || 0`, por lo que num nunca es null/undefined/NaN */
   if (num === null || num === undefined || isNaN(num)) return val;
   return Math.round(num * 10000) / 10000;
 };

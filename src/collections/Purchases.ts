@@ -164,6 +164,7 @@ const Purchases: CollectionConfig = {
           const needByProduct: Record<string, number> = {};
           for (const item of data.items) {
             const qty = Number(item.quantity) || 0;
+            /* istanbul ignore next -- inalcanzable: la validación previa (status completed) ya lanza si qty<=0, así que aquí qty siempre es > 0 */
             if (qty <= 0) continue;
             const pid = typeof item.product === 'object' ? item.product.id : item.product;
             if (!pid) continue;

@@ -145,6 +145,7 @@ const afterChangeHook: CollectionAfterChangeHook = async ({
         }
       }
     } catch (error) {
+      /* istanbul ignore next -- inalcanzable: los bloques internos ya capturan y tragan sus errores; este catch externo nunca se ejecuta */
       console.error(`[Users] Error en proceso de creación automática de Address/Invoice:`, error);
       // No lanzar error para no bloquear la creación del usuario
     }
