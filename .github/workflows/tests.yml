@@ -1,0 +1,36 @@
+name: CI Backend (typecheck · lint · tests)
+
+on:
+  push:
+    branches: [main, quality, 'tests/**', 'feat/**', 'validaciones-**']
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  ci:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      # Deps del proyecto (payload/express/etc.) desde package.json.
+      - name: Install project deps
+        run: npm install --no-audit --no-fund
+
+      # Toolchain de test/lint/typecheck instalado por-run y SIN persistir en
+      # package.json/yarn.lock: así el grafo de dependencias de PRODUCCIÓN queda
+      # intacto (el deploy usa `yarn install --frozen-lockfile`). No mueve versiones.
+      - name: Install test toolchain (no-save)
+        run: npm install --no-save --no-audit --no-fund jest@^29 ts-jest@^29 @types/jest@^29 eslint@^8 @typescript-eslint/parser@^6 @typescript-eslint/eslint-plugin@^6
+
+      - name: Typecheck (tsc --noEmit)
+        run: npm run check-types
+
+      - name: Lint (eslint)
+        run: npm run lint
+
+      - name: Unit tests + coverage (gate)
+        run: npm run test:cov -- --ci --colors

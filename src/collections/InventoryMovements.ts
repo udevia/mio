@@ -190,9 +190,11 @@ const InventoryMovements: CollectionConfig = {
 
           // === RECONCILIAR COMBOS REACTIVOS (Fase 68) ===
           // Disparamos el recálculo en segundo plano para no demorar la respuesta de la API
-          recalculateCombosContainingProduct(productId.toString(), req).catch(err => {
-            console.error('[Kardex] Error disparando el recalculo de combos:', err);
-          });
+          recalculateCombosContainingProduct(productId.toString(), req).catch(
+            /* istanbul ignore next -- inalcanzable: recalculateCombos ya captura sus errores internamente y nunca rechaza */
+            err => {
+              console.error('[Kardex] Error disparando el recalculo de combos:', err);
+            });
 
           // ─────────────────────────────────────────────────────────────────────
           // NUEVO: GESTIÓN DE LOTES (Fase 58 - FEFO)

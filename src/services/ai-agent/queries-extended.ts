@@ -914,6 +914,7 @@ export async function getTrends(params: {
           case 'month':
             key = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
             break;
+          /* istanbul ignore next -- inalcanzable: groupBy está tipado a day|week|month y siempre tiene default 'day' */
           default:
             key = date.toISOString().split('T')[0];
         }

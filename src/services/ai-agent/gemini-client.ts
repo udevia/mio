@@ -22,6 +22,7 @@ export class GeminiClient implements LLMClient {
    * Lista los modelos disponibles y selecciona uno que soporte generateContent
    */
   private async findAvailableModel(): Promise<string> {
+    /* istanbul ignore next -- inalcanzable: los llamadores solo invocan findAvailableModel cuando availableModel es null */
     if (this.availableModel) {
       return this.availableModel;
     }

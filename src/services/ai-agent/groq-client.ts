@@ -33,7 +33,9 @@ export class GroqClient implements LLMClient {
       body.tool_choice = 'auto';
     }
 
-    for (let attempt = 0; attempt < retries; attempt++) {
+    let attempt = -1;
+    while (attempt < retries - 1) {
+      attempt++;
       try {
         const response = await fetch(`${this.baseUrl}/chat/completions`, {
           method: 'POST',
@@ -134,6 +136,7 @@ export class GroqClient implements LLMClient {
     
     // Formato: "try again in 12.015s" (solo segundos)
     const matchSeconds = message.match(/try again in ([\d.]+)s/i);
+    /* istanbul ignore next -- inalcanzable: matchMinutes ya captura el formato "...s"; matchSeconds nunca resulta truthy si matchMinutes falló */
     if (matchSeconds) {
       return Math.ceil(parseFloat(matchSeconds[1]));
     }

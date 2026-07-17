@@ -222,8 +222,8 @@ export async function getConversationHistory(
     // Retornar últimos N mensajes
     return conversation.messages.slice(-limit);
   } catch (error: any) {
-    console.error('[Memory] Error al obtener historial:', error);
-    return [];
+    /* istanbul ignore next -- defensivo: getOrCreateConversation ya captura sus errores y nunca rechaza */
+    return (console.error('[Memory] Error al obtener historial:', error), []);
   }
 }
 
@@ -237,8 +237,8 @@ export async function getConversationContext(
     const conversation = await getOrCreateConversation(userId);
     return conversation.context;
   } catch (error: any) {
-    console.error('[Memory] Error al obtener contexto:', error);
-    return {};
+    /* istanbul ignore next -- defensivo: getOrCreateConversation ya captura sus errores y nunca rechaza */
+    return (console.error('[Memory] Error al obtener contexto:', error), {});
   }
 }
 

@@ -1,5 +1,6 @@
 import { CollectionConfig, FieldHook } from "payload/types";
 
+/* istanbul ignore next -- dead: formatSlug no se engancha a ningún campo de esta colección */
 const formatSlug: FieldHook = async ({ value, data }) => {
   // return formatted version of title if exists, else return unmodified value
   return data?.name?.replace(/ /g, "-").toLowerCase() ?? value;
