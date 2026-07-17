@@ -33,7 +33,9 @@ export class TogetherClient implements LLMClient {
       body.tool_choice = 'auto';
     }
 
-    for (let attempt = 0; attempt < retries; attempt++) {
+    let attempt = -1;
+    while (attempt < retries - 1) {
+      attempt++;
       try {
         const response = await fetch(`${this.baseUrl}/chat/completions`, {
           method: 'POST',

@@ -3,9 +3,10 @@ import React, { useState, useEffect } from 'react';
 const InventoryTransformer: React.FC = () => {
   const [suggestions, setSuggestions] = useState([]);
   const [manualProducts, setManualProducts] = useState([]);
-  const [pendingOrders, setPendingOrders] = useState([]);
+  const [ordersList, setOrdersList] = useState([]);
   const [activeOrderId, setActiveOrderId] = useState(null);
   const [showPending, setShowPending] = useState(false);
+  const [isExecuted, setIsExecuted] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
   const [searchResults, setSearchResults] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -17,8 +18,17 @@ const InventoryTransformer: React.FC = () => {
 
   useEffect(() => {
     fetchSuggestions();
-    fetchPendingOrders();
+    fetchOrders();
   }, []);
+
+  const startNew = () => {
+    setSuggestions([]);
+    setManualProducts([]);
+    setActiveOrderId(null);
+    setIsExecuted(false);
+    setMessage({ text: '', type: '' });
+    fetchSuggestions();
+  };
 
   const cleanEmptyBulks = (items) => {
     const emptyOnes = items.filter(it => (Number(it.bulkProduct.stockMain) || 0) <= 0);
@@ -50,12 +60,12 @@ const InventoryTransformer: React.FC = () => {
     setLoading(false);
   };
 
-  const fetchPendingOrders = async () => {
+  const fetchOrders = async () => {
     try {
-      const res = await fetch('/api/inventory-transformation/pending-orders');
+      const res = await fetch('/api/inventory-transformation/orders');
       if (res.ok) {
         const data = await res.json();
-        setPendingOrders(data.orders || []);
+        setOrdersList(data.orders || []);
       }
     } catch (err) {
       console.error(err);
@@ -70,11 +80,13 @@ const InventoryTransformer: React.FC = () => {
       unitsPerBulto: it.unitsPerBulto,
       toTransform: it.qtyToTransform,
       isManual: true,
-      demand7Days: 'Orden Guardada'
+      demand7Days: order.status === 'completed' ? 'Ejecutada' : 'Orden Guardada'
     }));
-    setManualProducts(cleanEmptyBulks(itms));
+    setManualProducts(order.status === 'completed' ? itms : cleanEmptyBulks(itms));
     setSuggestions([]);
     setShowPending(false);
+    setIsExecuted(order.status === 'completed');
+    setMessage({ text: '', type: '' });
   };
 
   const saveDraft = async () => {
@@ -99,7 +111,7 @@ const InventoryTransformer: React.FC = () => {
       if (res.ok) {
         const data = await res.json();
         alert(`Borrador guardado con éxito (ID: ${data.orderId}). Imprima la hoja de trabajo.`);
-        fetchPendingOrders();
+        fetchOrders();
         printDocument();
       }
     } catch (err) {
@@ -133,11 +145,10 @@ const InventoryTransformer: React.FC = () => {
       if (res.ok) {
         const data = await res.json();
         setBatchResult(data);
-        setMessage({ text: 'Inventario actualizado correctamente.', type: 'success' });
-        setSuggestions([]);
-        setManualProducts([]);
-        setActiveOrderId(null);
-        fetchPendingOrders();
+        setMessage({ text: 'Inventario actualizado correctamente. Imprimiendo comprobante...', type: 'success' });
+        setIsExecuted(true);
+        fetchOrders();
+        setTimeout(() => window.print(), 500);
       } else {
         const err = await res.json();
         alert(`Error: ${err.error}`);
@@ -211,7 +222,7 @@ const InventoryTransformer: React.FC = () => {
       const res = await fetch(`/api/inventory-transformation/order/${id}`, { method: 'DELETE' });
       if (res.ok) {
         alert('Borrador eliminado.');
-        fetchPendingOrders();
+        fetchOrders();
       }
     } catch (err) {
       alert('Error al intentar eliminar.');
@@ -231,6 +242,8 @@ const InventoryTransformer: React.FC = () => {
     setManualProducts(itms);
     setSuggestions([]);
     setActiveOrderId(order.id);
+    setIsExecuted(order.status === 'completed');
+    setShowPending(false);
 
     setTimeout(() => {
       window.print();
@@ -294,6 +307,8 @@ const InventoryTransformer: React.FC = () => {
   const totalBulks = allItems.reduce((sum, it) => sum + (Number(it.toTransform) || 0), 0);
   const totalSKUs = allItems.filter(it => it.toTransform > 0).length;
 
+  const activeOrderObj = ordersList.find(o => o.id === activeOrderId);
+  const printDate = activeOrderObj?.createdAt ? new Date(activeOrderObj.createdAt).toLocaleString() : new Date().toLocaleString();
 
   return (
     <div style={{ padding: '40px', fontFamily: 'sans-serif', background: '#f8f9fa', minHeight: '100vh' }}>
@@ -303,34 +318,42 @@ const InventoryTransformer: React.FC = () => {
           <p style={{ color: '#666', marginTop: '5px' }}>Gestione el fraccionamiento de bultos a unidades según demanda.</p>
         </div>
         <div style={{ display: 'flex', gap: '10px' }}>
-          <button onClick={() => setShowPending(!showPending)} style={{ padding: '10px 15px', borderRadius: '6px', border: '1px solid #ddd', cursor: 'pointer', background: showPending ? '#eee' : '#fff' }}>
-            📂 Ver Pendientes ({pendingOrders.length})
+          <button onClick={startNew} style={{ padding: '10px 15px', borderRadius: '6px', border: '1px solid #ddd', cursor: 'pointer', background: '#fff' }}>
+            ✨ Nueva Transformación
           </button>
-          <button onClick={saveDraft} disabled={processing || allItems.length === 0} style={{ padding: '10px 15px', background: '#1c7ed6', color: '#fff', border: 'none', borderRadius: '6px', cursor: 'pointer' }}>
+          <button onClick={() => setShowPending(!showPending)} style={{ padding: '10px 15px', borderRadius: '6px', border: '1px solid #ddd', cursor: 'pointer', background: showPending ? '#eee' : '#fff' }}>
+            📂 Ver Historial ({ordersList.length})
+          </button>
+          <button onClick={saveDraft} disabled={processing || allItems.length === 0 || isExecuted} style={{ padding: '10px 15px', background: '#1c7ed6', color: '#fff', border: 'none', borderRadius: '6px', cursor: 'pointer', opacity: (processing || allItems.length === 0 || isExecuted) ? 0.5 : 1 }}>
             💾 Guardar Borrador e Imprimir
           </button>
-          <button onClick={executeTransformations} disabled={processing || allItems.length === 0} style={{ padding: '10px 15px', background: '#2b8a3e', color: '#fff', border: 'none', borderRadius: '6px', cursor: 'pointer' }}>
+          <button onClick={executeTransformations} disabled={processing || allItems.length === 0 || isExecuted} style={{ padding: '10px 15px', background: '#2b8a3e', color: '#fff', border: 'none', borderRadius: '6px', cursor: 'pointer', opacity: (processing || allItems.length === 0 || isExecuted) ? 0.5 : 1 }}>
             ✅ Finalizar y Aplicar Kardex
           </button>
         </div>
       </header>
 
       {showPending && (
-        <div style={{ background: '#fff', padding: '20px', borderRadius: '8px', boxShadow: '0 4px 12px rgba(0,0,0,0.1)', marginBottom: '30px' }}>
+        <div className="no-print" style={{ background: '#fff', padding: '20px', borderRadius: '8px', boxShadow: '0 4px 12px rgba(0,0,0,0.1)', marginBottom: '30px' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '15px' }}>
-            <h3 style={{ margin: 0 }}>📋 Órdenes Pendientes de Ejecución</h3>
+            <h3 style={{ margin: 0 }}>📋 Historial de Órdenes</h3>
             <button onClick={() => setShowPending(false)} style={{ border: 'none', background: 'none', fontSize: '20px', cursor: 'pointer' }}>×</button>
           </div>
-          {pendingOrders.length === 0 ? <p>No hay órdenes pendientes.</p> : (
+          {ordersList.length === 0 ? <p>No hay órdenes registradas.</p> : (
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: '15px' }}>
-              {pendingOrders.map(o => (
+              {ordersList.map(o => (
                 <div key={o.id} style={{ border: '1px solid #eee', padding: '15px', borderRadius: '6px', background: activeOrderId === o.id ? '#e7f5ff' : '#fff' }}>
-                  <strong>ID: {o.id}</strong><br />
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+                    <strong>ID: {o.id}</strong>
+                    <span style={{ fontSize: '11px', padding: '2px 6px', borderRadius: '4px', background: o.status === 'completed' ? '#d3f9d8' : '#fff3cd', color: o.status === 'completed' ? '#2b8a3e' : '#f59f00' }}>
+                      {o.status === 'completed' ? 'Completada' : 'Pendiente'}
+                    </span>
+                  </div>
                   <small style={{ color: '#888' }}>{new Date(o.createdAt).toLocaleString()}</small><br />
                   <div style={{ display: 'flex', gap: '5px', marginTop: '10px' }}>
-                    <button onClick={() => loadOrder(o)} style={{ flex: 1, padding: '6px', cursor: 'pointer', background: '#fff', border: '1px solid #1c7ed6', color: '#1c7ed6', borderRadius: '4px' }}>Cargar</button>
+                    <button onClick={() => loadOrder(o)} style={{ flex: 1, padding: '6px', cursor: 'pointer', background: '#fff', border: '1px solid #1c7ed6', color: '#1c7ed6', borderRadius: '4px' }}>Ver</button>
                     <button onClick={() => reprintOrder(o)} style={{ padding: '6px', cursor: 'pointer', background: '#fff', border: '1px solid #868e96', borderRadius: '4px' }}>🖨️</button>
-                    <button onClick={() => deleteOrder(o.id)} style={{ padding: '6px', cursor: 'pointer', background: '#fff', border: '1px solid #fa5252', color: '#fa5252', borderRadius: '4px' }}>🗑️</button>
+                    {o.status === 'pending' && <button onClick={() => deleteOrder(o.id)} style={{ padding: '6px', cursor: 'pointer', background: '#fff', border: '1px solid #fa5252', color: '#fa5252', borderRadius: '4px' }}>🗑️</button>}
                   </div>
                 </div>
               ))}
@@ -366,7 +389,9 @@ const InventoryTransformer: React.FC = () => {
       </section>
 
       <section className="print-area" style={{ background: '#fff', padding: '20px', borderRadius: '8px', boxShadow: '0 1px 3px rgba(0,0,0,0.05)' }}>
-        {activeOrderId && <div style={{ marginBottom: '20px', padding: '10px', background: '#fff9db', border: '1px solid #fab005', borderRadius: '6px' }} className="no-print">⚠️ Editando Orden Pendiente: <strong>{activeOrderId}</strong></div>}
+        {activeOrderId && <div style={{ marginBottom: '20px', padding: '10px', background: isExecuted ? '#d3f9d8' : '#fff9db', border: `1px solid ${isExecuted ? '#2b8a3e' : '#fab005'}`, borderRadius: '6px' }} className="no-print">
+          {isExecuted ? '✅ Visualizando Orden Completada: ' : '⚠️ Editando Orden Pendiente: '} <strong>{activeOrderId}</strong>
+        </div>}
 
         <div className="no-print" style={{ marginBottom: '15px', padding: '10px', background: '#e9fac8', borderRadius: '6px', display: 'inline-block', fontWeight: 'bold' }}>
           📊 Resumen: {totalBulks} Bultos | {totalSKUs} SKUs activos
@@ -400,12 +425,14 @@ const InventoryTransformer: React.FC = () => {
                   <td style={{ padding: '12px' }}>{item.bulkProduct.title}</td>
                   <td style={{ padding: '12px', textAlign: 'center' }}>{fmtInv(item.bulkProduct.stockMain)}</td>
                   <td style={{ padding: '12px', textAlign: 'center' }}>
-                    <input type="number" value={item.toTransform} onChange={(e) => updateQuantity(item.unitProduct.id, e.target.value, item.isManual)} style={{ width: '60px', textAlign: 'center', border: item.toTransform > item.bulkProduct.stockMain ? '2px solid red' : '1px solid #ccc' }} />
+                    <input type="number" disabled={isExecuted} value={item.toTransform} onChange={(e) => updateQuantity(item.unitProduct.id, e.target.value, item.isManual)} style={{ width: '60px', textAlign: 'center', border: item.toTransform > item.bulkProduct.stockMain ? '2px solid red' : '1px solid #ccc', opacity: isExecuted ? 0.7 : 1 }} />
                   </td>
                   <td style={{ padding: '12px', textAlign: 'center' }}>{fmtInv(item.toTransform * item.unitProduct.unitsPerBulto)}</td>
                   <td style={{ padding: '12px', textAlign: 'center', fontWeight: 'bold', color: '#2b8a3e' }}>{fmtInv((Number(item.unitProduct.stockMain) || 0) + (item.toTransform * item.unitProduct.unitsPerBulto))}</td>
                   <td style={{ padding: '12px', textAlign: 'center' }}>
-                    <button onClick={() => removeItem(item.unitProduct.id, item.isManual)} style={{ padding: '4px 8px', background: 'none', border: '1px solid #fa5252', color: '#fa5252', borderRadius: '4px', cursor: 'pointer' }}>🗑️</button>
+                    {!isExecuted && (
+                      <button onClick={() => removeItem(item.unitProduct.id, item.isManual)} style={{ padding: '4px 8px', background: 'none', border: '1px solid #fa5252', color: '#fa5252', borderRadius: '4px', cursor: 'pointer' }}>🗑️</button>
+                    )}
                   </td>
                 </tr>
               ))}
@@ -413,86 +440,137 @@ const InventoryTransformer: React.FC = () => {
           </table>
         </div>
 
-        <div className="only-print thermal-ticket">
-          {/* TICKET 1: RETIRO BULTOS */}
-          <div style={{ marginBottom: '50px', borderBottom: '3px dashed #000', paddingBottom: '30px' }}>
-            <div style={{ textAlign: 'center', marginBottom: '15px' }}>
-              <h1 style={{ fontSize: '22px', margin: '0' }}>RETIRAR DE ALMACÉN</h1>
-              <div style={{ border: '2px solid #000', display: 'inline-block', padding: '2px 10px', marginTop: '5px', fontWeight: 'bold' }}>
-                {activeOrderId ? `ORDEN: ${activeOrderId}` : 'BORRADOR NUEVO'}
+        <div className={`only-print ${isExecuted ? 'letter-document' : 'thermal-ticket'}`}>
+          {isExecuted ? (
+            <div style={{ padding: '30px 20px', fontFamily: 'Arial, sans-serif' }}>
+              <div style={{ textAlign: 'center', marginBottom: '30px' }}>
+                <h1 style={{ margin: 0, fontSize: '24px' }}>COMPROBANTE DE TRANSFORMACIÓN DE INVENTARIO</h1>
+                <p style={{ margin: '5px 0', fontSize: '14px', color: '#555' }}>
+                  <strong>ID de Orden:</strong> {activeOrderId} | <strong>Fecha de Proceso:</strong> {printDate}
+                </p>
+                <div style={{ borderTop: '2px solid #000', width: '100%', margin: '15px 0' }}></div>
               </div>
-              <p style={{ fontSize: '14px', fontWeight: 'bold', margin: '10px 0' }}>*** SOLO BULTOS / CAJAS ***</p>
-            </div>
 
-            <div style={{ borderTop: '1px solid #000', borderBottom: '1px solid #000', padding: '5px 0', marginBottom: '10px' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 'bold' }}>
-                <span>PRODUCTO (BULTO)</span>
-                <span>CANT</span>
-              </div>
-            </div>
+              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px' }}>
+                <thead>
+                  <tr style={{ backgroundColor: '#f0f0f0', borderBottom: '2px solid #333' }}>
+                    <th style={{ padding: '10px', textAlign: 'left', border: '1px solid #ddd' }}>Código Bulto</th>
+                    <th style={{ padding: '10px', textAlign: 'left', border: '1px solid #ddd' }}>Descripción Bulto (Salida)</th>
+                    <th style={{ padding: '10px', textAlign: 'center', border: '1px solid #ddd' }}>Cant. Bultos</th>
+                    <th style={{ padding: '10px', textAlign: 'left', border: '1px solid #ddd' }}>Código Unidad</th>
+                    <th style={{ padding: '10px', textAlign: 'left', border: '1px solid #ddd' }}>Descripción Unidad (Ingreso)</th>
+                    <th style={{ padding: '10px', textAlign: 'center', border: '1px solid #ddd' }}>Cant. Unidades</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {allItems.filter(it => it.toTransform > 0).map((it, i) => (
+                    <tr key={i} style={{ borderBottom: '1px solid #ddd' }}>
+                      <td style={{ padding: '10px', border: '1px solid #ddd' }}>{it.bulkProduct.sku || it.bulkProduct.code || 'N/A'}</td>
+                      <td style={{ padding: '10px', border: '1px solid #ddd' }}><strong>{it.bulkProduct.title}</strong></td>
+                      <td style={{ padding: '10px', textAlign: 'center', border: '1px solid #ddd', fontWeight: 'bold', color: '#fa5252' }}>- {fmtInv(it.toTransform)}</td>
+                      <td style={{ padding: '10px', border: '1px solid #ddd' }}>{it.unitProduct.sku || it.unitProduct.code || 'N/A'}</td>
+                      <td style={{ padding: '10px', border: '1px solid #ddd' }}><strong>{it.unitProduct.title}</strong></td>
+                      <td style={{ padding: '10px', textAlign: 'center', border: '1px solid #ddd', fontWeight: 'bold', color: '#2b8a3e' }}>+ {fmtInv(it.toTransform * it.unitProduct.unitsPerBulto)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
 
-            {allItems.filter(it => it.toTransform > 0).map((it, i) => (
-              <div key={i} style={{ marginBottom: '8px', fontSize: '14px' }}>
-                <div style={{ fontWeight: 'bold' }}>{it.bulkProduct.title}</div>
-                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span style={{ fontSize: '18px', fontWeight: '900' }}>x {fmtInv(it.toTransform)}</span>
-                  <span>SKU: {it.bulkProduct.sku}</span>
+              <div style={{ marginTop: '70px', display: 'flex', justifyContent: 'space-between' }}>
+                <div style={{ width: '30%', textAlign: 'center', borderTop: '1px solid #000', paddingTop: '10px', fontSize: '14px' }}>
+                  <strong>Preparado por</strong>
+                </div>
+                <div style={{ width: '30%', textAlign: 'center', borderTop: '1px solid #000', paddingTop: '10px', fontSize: '14px' }}>
+                  <strong>Revisado por</strong>
+                </div>
+                <div style={{ width: '30%', textAlign: 'center', borderTop: '1px solid #000', paddingTop: '10px', fontSize: '14px' }}>
+                  <strong>Recibido / Procesado por</strong>
                 </div>
               </div>
-            ))}
-
-            <div style={{ marginTop: '20px', borderTop: '2px solid #000', paddingTop: '10px', fontSize: '16px', fontWeight: 'bold' }}>
-              TOTAL BULTOS: {totalBulks}<br />
-              TOTAL SKUS: {totalSKUs}
             </div>
+          ) : (
+            <div>
+              {/* TICKET 1: RETIRO BULTOS */}
+              <div style={{ marginBottom: '50px', borderBottom: '3px dashed #000', paddingBottom: '30px' }}>
+                <div style={{ textAlign: 'center', marginBottom: '15px' }}>
+                  <h1 style={{ fontSize: '22px', margin: '0' }}>RETIRAR DE ALMACÉN</h1>
+                  <div style={{ border: '2px solid #000', display: 'inline-block', padding: '2px 10px', marginTop: '5px', fontWeight: 'bold' }}>
+                    {activeOrderId ? `ORDEN: ${activeOrderId}` : 'BORRADOR NUEVO'}
+                  </div>
+                  <p style={{ fontSize: '14px', fontWeight: 'bold', margin: '10px 0' }}>*** SOLO BULTOS / CAJAS ***</p>
+                </div>
 
-            <div style={{ marginTop: '30px', textAlign: 'center' }}>
-              <div style={{ borderTop: '1px solid #000', width: '80%', margin: '0 auto 5px auto' }}></div>
-              <p style={{ margin: 0, fontSize: '12px' }}>DESPACHADO POR (FIRMA)</p>
-              <p style={{ fontSize: '10px', marginTop: '15px' }}>{new Date().toLocaleString()}</p>
-              <p style={{ fontSize: '11px', fontWeight: 'bold', marginTop: '5px' }}>-- BORRADOR OPERATIVO --</p>
-            </div>
-          </div>
+                <div style={{ borderTop: '1px solid #000', borderBottom: '1px solid #000', padding: '5px 0', marginBottom: '10px' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 'bold' }}>
+                    <span>PRODUCTO (BULTO)</span>
+                    <span>CANT</span>
+                  </div>
+                </div>
 
-          {/* TICKET 2: INGRESO DETAL */}
-          <div style={{ paddingTop: '20px' }}>
-            <div style={{ textAlign: 'center', marginBottom: '15px' }}>
-              <h1 style={{ fontSize: '22px', margin: '0' }}>INGRESAR A DETAL</h1>
-              <div style={{ border: '2px solid #000', display: 'inline-block', padding: '2px 10px', marginTop: '5px', fontWeight: 'bold' }}>
-                {activeOrderId ? `ORDEN: ${activeOrderId}` : 'BORRADOR NUEVO'}
-              </div>
-              <p style={{ fontSize: '14px', fontWeight: 'bold', margin: '10px 0' }}>*** UNIDADES FRACCIONADAS ***</p>
-            </div>
+                {allItems.filter(it => it.toTransform > 0).map((it, i) => (
+                  <div key={i} style={{ marginBottom: '8px', fontSize: '14px' }}>
+                    <div style={{ fontWeight: 'bold' }}>{it.bulkProduct.title}</div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                      <span style={{ fontSize: '18px', fontWeight: '900' }}>x {fmtInv(it.toTransform)}</span>
+                      <span>SKU: {it.bulkProduct.sku}</span>
+                    </div>
+                  </div>
+                ))}
 
-            <div style={{ borderTop: '1px solid #000', borderBottom: '1px solid #000', padding: '5px 0', marginBottom: '10px' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 'bold' }}>
-                <span>PRODUCTO (UNIDADES)</span>
-                <span>CANT</span>
-              </div>
-            </div>
+                <div style={{ marginTop: '20px', borderTop: '2px solid #000', paddingTop: '10px', fontSize: '16px', fontWeight: 'bold' }}>
+                  TOTAL BULTOS: {totalBulks}<br />
+                  TOTAL SKUS: {totalSKUs}
+                </div>
 
-            {allItems.filter(it => it.toTransform > 0).map((it, i) => (
-              <div key={i} style={{ marginBottom: '8px', fontSize: '14px' }}>
-                <div style={{ fontWeight: 'bold' }}>{it.unitProduct.title}</div>
-                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span style={{ fontSize: '18px', fontWeight: '900' }}>x {fmtInv(it.toTransform * it.unitProduct.unitsPerBulto)}</span>
-                  <span>SKU: {it.unitProduct.sku}</span>
+                <div style={{ marginTop: '30px', textAlign: 'center' }}>
+                  <div style={{ borderTop: '1px solid #000', width: '80%', margin: '0 auto 5px auto' }}></div>
+                  <p style={{ margin: 0, fontSize: '12px' }}>DESPACHADO POR (FIRMA)</p>
+                  <p style={{ fontSize: '10px', marginTop: '15px' }}>{printDate}</p>
+                  <p style={{ fontSize: '11px', fontWeight: 'bold', marginTop: '5px' }}>-- BORRADOR OPERATIVO --</p>
                 </div>
               </div>
-            ))}
 
-            <div style={{ marginTop: '20px', borderTop: '2px solid #000', paddingTop: '10px', fontSize: '16px', fontWeight: 'bold' }}>
-              TOTAL UNIDADES A INGRESAR: {allItems.reduce((sum, it) => sum + (Number(it.toTransform) * Number(it.unitProduct.unitsPerBulto) || 0), 0)}<br />
-              TOTAL SKUS: {totalSKUs}
-            </div>
+              {/* TICKET 2: INGRESO DETAL */}
+              <div style={{ paddingTop: '20px' }}>
+                <div style={{ textAlign: 'center', marginBottom: '15px' }}>
+                  <h1 style={{ fontSize: '22px', margin: '0' }}>INGRESAR A DETAL</h1>
+                  <div style={{ border: '2px solid #000', display: 'inline-block', padding: '2px 10px', marginTop: '5px', fontWeight: 'bold' }}>
+                    {activeOrderId ? `ORDEN: ${activeOrderId}` : 'BORRADOR NUEVO'}
+                  </div>
+                  <p style={{ fontSize: '14px', fontWeight: 'bold', margin: '10px 0' }}>*** UNIDADES FRACCIONADAS ***</p>
+                </div>
 
-            <div style={{ marginTop: '30px', textAlign: 'center' }}>
-              <div style={{ borderTop: '1px solid #000', width: '80%', margin: '0 auto 5px auto' }}></div>
-              <p style={{ margin: 0, fontSize: '12px' }}>RECIBIDO POR (FIRMA)</p>
-              <p style={{ fontSize: '10px', marginTop: '15px' }}>{new Date().toLocaleString()}</p>
-              <p style={{ fontSize: '11px', fontWeight: 'bold', marginTop: '5px' }}>-- BORRADOR OPERATIVO --</p>
+                <div style={{ borderTop: '1px solid #000', borderBottom: '1px solid #000', padding: '5px 0', marginBottom: '10px' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 'bold' }}>
+                    <span>PRODUCTO (UNIDADES)</span>
+                    <span>CANT</span>
+                  </div>
+                </div>
+
+                {allItems.filter(it => it.toTransform > 0).map((it, i) => (
+                  <div key={i} style={{ marginBottom: '8px', fontSize: '14px' }}>
+                    <div style={{ fontWeight: 'bold' }}>{it.unitProduct.title}</div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                      <span style={{ fontSize: '18px', fontWeight: '900' }}>x {fmtInv(it.toTransform * it.unitProduct.unitsPerBulto)}</span>
+                      <span>SKU: {it.unitProduct.sku}</span>
+                    </div>
+                  </div>
+                ))}
+
+                <div style={{ marginTop: '20px', borderTop: '2px solid #000', paddingTop: '10px', fontSize: '16px', fontWeight: 'bold' }}>
+                  TOTAL UNIDADES A INGRESAR: {allItems.reduce((sum, it) => sum + (Number(it.toTransform) * Number(it.unitProduct.unitsPerBulto) || 0), 0)}<br />
+                  TOTAL SKUS: {totalSKUs}
+                </div>
+
+                <div style={{ marginTop: '30px', textAlign: 'center' }}>
+                  <div style={{ borderTop: '1px solid #000', width: '80%', margin: '0 auto 5px auto' }}></div>
+                  <p style={{ margin: 0, fontSize: '12px' }}>RECIBIDO POR (FIRMA)</p>
+                  <p style={{ fontSize: '10px', marginTop: '15px' }}>{printDate}</p>
+                  <p style={{ fontSize: '11px', fontWeight: 'bold', marginTop: '5px' }}>-- BORRADOR OPERATIVO --</p>
+                </div>
+              </div>
             </div>
-          </div>
+          )}
         </div>
       </section>
 
@@ -509,6 +587,13 @@ const InventoryTransformer: React.FC = () => {
             color: #000; 
             font-family: 'Courier New', Courier, monospace; 
             line-height: 1.2;
+            box-sizing: border-box;
+          }
+          .letter-document {
+            width: 100%;
+            max-width: 210mm;
+            margin: 0 auto;
+            color: #000;
             box-sizing: border-box;
           }
           body { background: #fff !important; margin: 0; padding: 0; }

@@ -19,6 +19,7 @@ const round2 = (val: any) => {
 
 const round4 = (val: any) => {
   const num = typeof val === 'string' ? parseFloat(val) : val;
+  /* istanbul ignore next -- inalcanzable: round4 solo se invoca en la barrera con `Number(x) || 0`, por lo que num nunca es null/undefined/NaN */
   if (num === null || num === undefined || isNaN(num)) return val;
   return Math.round(num * 10000) / 10000;
 };
@@ -89,61 +90,27 @@ const beforeChangeHook: CollectionBeforeChangeHook = async ({
       // No bloqueamos la orden si hay un error técnico en la validación
     }
 
-    // -------------------------------------------------------------------------
-    // H-06b-01: Generación de Número Atómica (Concurrency-safe)
-    // En lugar de hacer read -> calculate -> write (lo cual causa colisiones)
-    // delegamos el incremento atómico al motor de MongoDB.
-    // -------------------------------------------------------------------------
-    try {
-      const ordenesModel = (req.payload as any).collections['ordenes'].Model;
-      
-      if (ordenesModel && ordenesModel.db) {
-        const countersCollection = ordenesModel.db.collection('counters');
-        
-        // 1. Verificar si es la primera vez que se usa el contador atómico
-        const currentCounter = await countersCollection.findOne({ _id: 'ordenes_number' });
-        
-        if (!currentCounter) {
-          // Inicializar leyendo la última orden para no pisar el histórico
-          const lastOrder = await req.payload.find({
-            collection: "ordenes",
-            sort: "-createdAt",
-            limit: 1,
-          });
+    // Buscar la última orden creada
+    const lastOrder = await req.payload.find({
+      collection: "ordenes",
+      sort: "-createdAt",
+      limit: 1,
+    });
 
-          let startNumber = 0;
-          if (lastOrder.docs.length > 0) {
-            const match = lastOrder.docs[0].number?.match(/ORD-(\d+)/);
-            if (match) startNumber = parseInt(match[1], 10);
-          }
+    let nextNumber = 1;
 
-          // Inicializar (upsert seguro)
-          await countersCollection.updateOne(
-            { _id: 'ordenes_number' },
-            { $setOnInsert: { seq: startNumber } },
-            { upsert: true }
-          );
-        }
-
-        // 2. Incrementar atómicamente y obtener el nuevo valor
-        const counterDoc = await countersCollection.findOneAndUpdate(
-          { _id: 'ordenes_number' },
-          { $inc: { seq: 1 } },
-          { returnDocument: 'after' }
-        );
-        
-        const nextNumber = counterDoc.value ? counterDoc.value.seq : (counterDoc?.seq || 1);
-        data.number = `ORD-${nextNumber.toString().padStart(5, "0")}`;
-      } else {
-        // Fallback extremadamente inusual si no hay acceso a MongoDB native
-        data.number = `ORD-${Date.now().toString().slice(-5)}`;
+    if (lastOrder.docs.length > 0) {
+      const lastNumber = lastOrder.docs[0].number;
+      // Extraer el número del formato ORD-XXXXX
+      const match = lastNumber.match(/ORD-(\d+)/);
+      if (match) {
+        nextNumber = parseInt(match[1], 10) + 1;
       }
-    } catch (err) {
-      console.error('[Orders] Error generando número atómico:', err);
-      // Fallback seguro en caso de fallo de red en el contador
-      data.number = `ORD-ERR-${Date.now().toString().slice(-4)}`;
     }
-    // -------------------------------------------------------------------------
+
+    // Formatear con ceros a la izquierda (5 dígitos)
+    const formattedNumber = `ORD-${nextNumber.toString().padStart(5, "0")}`;
+    data.number = formattedNumber;
 
     // Detectar si el creador es un vendedor
     const isVendedor = req?.user && req.user.collection === 'vendedores';
@@ -394,6 +361,20 @@ const beforeChangeHook: CollectionBeforeChangeHook = async ({
 
           if (existingInvoice.docs.length > 0) {
             // Actualizar invoice existente
+            try {
+              await req.payload.update({
+                collection: "invoices",
+                id: existingInvoice.docs[0].id,
+                data: {
+                  name: data.invoice.name || existingInvoice.docs[0].name,
+                  dniType: data.invoice.dniType || existingInvoice.docs[0].dniType || "V",
+                  email: data.invoice.email || existingInvoice.docs[0].email,
+                  phone: data.invoice.phone || existingInvoice.docs[0].phone,
+                }
+              });
+            } catch (updateErr) {
+              console.error("[Orders] Error al actualizar invoice existente:", updateErr);
+            }
             data.invoice = existingInvoice.docs[0].id;
             console.log(`[Orders] Invoice existente actualizado: ${data.invoice}`);
           } else {
@@ -454,6 +435,48 @@ const beforeChangeHook: CollectionBeforeChangeHook = async ({
         // Esto permite que el checkout funcione incluso si hay problemas con la creación de usuario
       }
     }
+    
+    // 6.5 AUTO-ASIGNAR O CREAR INVOICE SI FALTA (Para clientes normales)
+    if (data.user && (!data.invoice || data.invoice === '')) {
+      try {
+        const userId = typeof data.user === 'object' ? data.user.id : data.user;
+        
+        // 1. Buscar si el usuario ya tiene algún invoice previo
+        const existingInvoices = await req.payload.find({
+          collection: "invoices",
+          where: { user: { equals: userId } },
+          sort: '-createdAt',
+          limit: 1,
+        });
+
+        if (existingInvoices.docs.length > 0) {
+          data.invoice = existingInvoices.docs[0].id;
+          console.log(`[Orders] Invoice auto-asignado del historial del usuario: ${data.invoice}`);
+        } else {
+          // 2. Si no tiene, crear uno básico con sus datos de perfil
+          const orderUser = await req.payload.findByID({ collection: "users", id: userId });
+          if (orderUser) {
+            const newInvoice = await req.payload.create({
+              collection: "invoices",
+              data: {
+                name: orderUser.name || "Consumidor Final",
+                dni: orderUser.dni || "00000000",
+                dniType: orderUser.dniType || "V",
+                email: orderUser.email,
+                phone: orderUser.phone || "",
+                user: userId,
+                is_active: true,
+              }
+            });
+            data.invoice = newInvoice.id;
+            console.log(`[Orders] Invoice auto-creado a partir del perfil del usuario: ${data.invoice}`);
+          }
+        }
+      } catch (err) {
+        console.error(`[Orders] Error al auto-asignar invoice:`, err);
+      }
+    }
+
     // 7. Lógica de Retención de Impuestos (Servidor)
     // Asegurar que si el usuario es agente de retención, se aplique el 75% del IVA
     if (data.user) {
@@ -607,13 +630,38 @@ const beforeChangeHook: CollectionBeforeChangeHook = async ({
       }
       console.log(`[Orders] Validación completada exitosamente.`);
     }
-    // 11. BARRERA DE PAGO: Validación estricta unificada de todos los medios (Fase 44.6)
+    // Calcular totales primero para que guarden en BD aunque sea a crédito
     const orderTotalUsd = Number(data.total) || 0;
     const rawRate = data.exchangeRate || 1;
     const exchangeRateStr = String(rawRate).replace(',', '.');
     const exchangeRate = Number(exchangeRateStr) || 1;
     const orderTotalBs = round2(orderTotalUsd * exchangeRate);
     data.totalBs = orderTotalBs;
+
+    // 11. BARRERA DE PAGO: Validación estricta unificada de todos los medios (Fase 44.6)
+    if (data.isCredit) {
+      console.log(`[Orders] Orden a Crédito: Saltando validación de pago unificado (caja). Validando mora...`);
+      if (data.user) {
+        const userId = typeof data.user === 'object' ? data.user.id : data.user;
+        const pendingCxC = await req.payload.find({
+          collection: 'cxc',
+          where: {
+            and: [
+              { customer: { equals: userId } },
+              { status: { in: ['open', 'partial'] } },
+            ],
+          },
+          limit: 1,
+        });
+
+        if (pendingCxC.docs.length > 0) {
+          throw new Error('El cliente tiene facturas pendientes por pagar. Debe conciliar la deuda anterior para emitir un nuevo crédito.');
+        }
+      } else {
+        throw new Error('No se puede emitir un crédito sin un cliente (usuario) válido.');
+      }
+      return data;
+    }
 
     console.log(`[Orders] Iniciando validación de pago unificado (Fase 44.6)`);
     console.log(`[Orders] Total USD: ${orderTotalUsd}, Tasa: ${exchangeRate}, Total Bs: ${orderTotalBs}`);
@@ -872,6 +920,56 @@ const afterChangeHook: CollectionAfterChangeHook = async ({
     } else {
       console.log(`[Orders] Kardex: No hay productos para rebajar en la orden ${doc.number}`);
     }
+
+    // ─────────────────────────────────────────────────────────────────────────────
+    // Nuevo: Generación de Cuenta por Cobrar (CxC) si es venta a crédito
+    // ─────────────────────────────────────────────────────────────────────────────
+    if (doc.isCredit) {
+      console.log(`[Orders] Generando CxC para la orden a crédito ${doc.number || doc.id}`);
+      try {
+        const userId = typeof doc.user === 'object' ? doc.user?.id : doc.user;
+        
+        let vendedorId = null;
+        if (doc.createdBy && typeof doc.createdBy === 'object') {
+          if (doc.createdBy.relationTo === 'vendedores') {
+            vendedorId = typeof doc.createdBy.value === 'object' ? doc.createdBy.value.id : doc.createdBy.value;
+          } else if (doc.createdBy.collection === 'vendedores') {
+            vendedorId = doc.createdBy.id;
+          }
+        }
+        
+        let orderTotalBs = Number(doc.totalBs) || 0;
+        let orderTotalUsd = Number(doc.total) || 0;
+        if (orderTotalBs <= 0) {
+          const exchangeRate = Number(String(doc.exchangeRate || 1).replace(',', '.')) || 1;
+          orderTotalBs = orderTotalUsd * exchangeRate;
+        }
+        
+        if (orderTotalBs > 0) {
+          await req.payload.create({
+            collection: 'cxc',
+            overrideAccess: true, // Forzar bypass de reglas de acceso (esencial ya que CxC tiene create: false)
+            data: {
+              order: doc.id,
+              customer: userId,
+              vendedor: vendedorId,
+              totalAmount: orderTotalBs,
+              pendingBalance: orderTotalBs,
+              totalAmountUsd: orderTotalUsd,
+              pendingBalanceUsd: orderTotalUsd,
+              status: 'open',
+              expirationDate: new Date().toISOString(), // Vencimiento mismo día
+            }
+          });
+          console.log(`[Orders] CxC creada exitosamente para orden ${doc.number || doc.id}`);
+        } else {
+          console.log(`[Orders] No se creó CxC para orden ${doc.number || doc.id} porque el total es 0.`);
+        }
+      } catch (err) {
+        console.error(`[Orders] CRÍTICO: Error al crear CxC para orden ${doc.id}:`, err);
+      }
+    }
+
   } else if (operation === 'update') {
     // ─────────────────────────────────────────────────────────────────────────────
     // Nuevo: Lógica de Reversión de Inventario Kardex (Anulación)
@@ -890,7 +988,35 @@ const afterChangeHook: CollectionAfterChangeHook = async ({
         const isCancellation = statusName.includes('anulad') || statusName.includes('cancelad');
 
         if (statusDoc && isCancellation) {
-          console.log(`[Orders] Orden ${doc.number || doc.id} anulada (estado: ${statusDoc.name}). Generando reversión en Kardex...`);
+          console.log(`[Orders] Orden ${doc.number || doc.id} anulada (estado: ${statusDoc.name}). Generando reversión en Kardex y anulando CxC...`);
+          
+          // Anular Cuenta por Cobrar asociada (CxC)
+          try {
+            const cxcResult = await req.payload.find({
+              collection: 'cxc',
+              where: { order: { equals: doc.id } },
+              limit: 1,
+            });
+            if (cxcResult.docs.length > 0) {
+              const cxcDoc = cxcResult.docs[0];
+              if (cxcDoc.status !== 'cancelled') {
+                await req.payload.update({
+                  collection: 'cxc',
+                  id: cxcDoc.id,
+                  overrideAccess: true,
+                  data: {
+                    status: 'cancelled',
+                    pendingBalance: 0,
+                    pendingBalanceUsd: 0,
+                  },
+                });
+                console.log(`[Orders] CxC ${cxcDoc.id} anulada exitosamente porque la orden fue anulada.`);
+              }
+            }
+          } catch (cxcErr) {
+            console.error(`[Orders] Error al intentar anular la CxC para la orden ${doc.id}:`, cxcErr);
+          }
+
           if (doc.products && Array.isArray(doc.products)) {
             for (const item of doc.products) {
               const qty = Number(item.quantity) || 0;
@@ -1382,6 +1508,13 @@ const Orders: CollectionConfig = {
       label: "Direccion de despacho",
       hasMany: false,
       required: false,
+      validate: (value: any, { req }: any) => {
+        // Permitir temporalmente objetos para que el beforeChangeHook los procese (guests)
+        if (typeof value === 'object' && value !== null) {
+          return true;
+        }
+        return true;
+      },
       admin: { position: "sidebar" },
     },
     {
@@ -1391,6 +1524,16 @@ const Orders: CollectionConfig = {
       label: "Medio de pago",
       hasMany: false,
       required: false,
+    },
+    {
+      name: "isCredit",
+      label: "Venta a Crédito",
+      type: "checkbox",
+      defaultValue: false,
+      admin: {
+        position: "sidebar",
+        description: "Indica si la venta fue procesada a crédito por un vendedor",
+      },
     },
     {
       name: "bankInfo",
@@ -1584,7 +1727,15 @@ const Orders: CollectionConfig = {
       type: "relationship",
       relationTo: "invoices",
       hasMany: false,
-      required: true,
+      required: false,
+      validate: (value: any, { req }: any) => {
+        // Permitir temporalmente objetos para que el beforeChangeHook los procese (guests)
+        if (typeof value === 'object' && value !== null && value.dni) {
+          return true;
+        }
+        // Fallback a la validación por defecto de Payload para relationships, o simplemente true si es opcional
+        return true; 
+      },
       admin: { position: "sidebar" },
     },
     {

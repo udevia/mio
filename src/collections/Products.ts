@@ -180,13 +180,12 @@ const Examples: CollectionConfig = {
     useAsTitle: "title",
     hidden: ({ user }: { user: any }) => !user?.menuConfig?.showInventory,
   },
-  hooks: {
+ hooks: {
     beforeChange: [assignDefaultImage, syncTaxRate, syncComboStockBeforeChange],
     afterRead: [calculateComboStock],
     beforeOperation: [
       async ({ args, operation }) => {
         if (operation === 'read') {
-          // Si no hay ordenamiento específico o es el por defecto, forzamos destacados + título
           if (!args.sort || args.sort === '-featured,title' || args.sort === 'featured' || args.sort === 'title') {
             args.sort = '-featured,title';
           }
@@ -210,6 +209,18 @@ const Examples: CollectionConfig = {
       required: false,
       defaultValue: false,
       index: true,
+    },
+    {
+      name: "availableForApp",
+      label: "Disponible en la App Móvil",
+      type: "checkbox",
+      required: false,
+      defaultValue: false,
+      index: true,
+      admin: {
+        position: "sidebar",
+        description: "Marcar para que el producto se sincronice automáticamente en la aplicación móvil de los vendedores.",
+      },
     },
     {
       name: "isCombo",

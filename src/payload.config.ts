@@ -41,6 +41,9 @@ import Taxes from "./collections/Taxes";
 import Banners from "./collections/Banners";
 import Brands from "./collections/Brands";
 import ReportTemplates from "./collections/ReportTemplates";
+import SellerBackups from "./collections/SellerBackups";
+import CxC from "./collections/CxC";
+import CxCPayments from "./collections/CxCPayments";
 import { ALLOWED_ORIGINS, CURRENT_BACKEND_URL } from "./config/domains";
 import POSGlobal from "./globals/POS";
 import AfterNav from "./components/AfterNav";
@@ -58,9 +61,9 @@ import ExpiryReportView from './components/ExpiryReportView';
 
 const corsOrigins: string[] = (ALLOWED_ORIGINS && Array.isArray(ALLOWED_ORIGINS) && ALLOWED_ORIGINS.length > 0) 
   ? [...ALLOWED_ORIGINS] 
-  : ['https://shop.loanmayorista.site', 'https://admin.loanmayorista.site', 'http://localhost:3000', 'http://localhost:5000'];
+  : ['https://loanmayorista.site', 'https://galpon.loanmayorista.site', 'http://localhost:3000', 'http://localhost:5000'];
 
-const serverURL = process.env.PAYLOAD_URL || (process.env.NODE_ENV === 'production' ? 'https://admin.loanmayorista.site' : CURRENT_BACKEND_URL) || 'https://admin.loanmayorista.site';
+const serverURL = process.env.PAYLOAD_URL || (process.env.NODE_ENV === 'production' ? 'https://galpon.loanmayorista.site' : CURRENT_BACKEND_URL) || 'https://galpon.loanmayorista.site';
 
 export default buildConfig({
   serverURL: serverURL,
@@ -97,7 +100,7 @@ export default buildConfig({
     Suppliers, Purchases, InventoryMovements, InventoryAdjustments, TransformationOrders, CxP,
     PurchasesPayments, Retentions, SupplierAdvances, SupplierCreditNotes, FinancialDocuments,
     PrintTemplates, InternalTransfers, PurchaseOrders, Receptions, InventoryLots, Taxes, Brands,
-    ReportTemplates, Banners,
+    ReportTemplates, Banners, CxC, CxCPayments, SellerBackups
   ],
   globals: [ POSGlobal ],
   typescript: { outputFile: path.resolve(__dirname, "payload-types.ts") },

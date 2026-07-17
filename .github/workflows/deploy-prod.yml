@@ -1,0 +1,43 @@
+name: Deploy Production
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Tag a desplegar (rollback: poné un tag anterior, ej v1.2.3)'
+        required: true
+
+concurrency:
+  group: deploy-prod-backend
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Resolver tag
+        id: ref
+        run: echo "tag=${{ github.event.inputs.tag || github.ref_name }}" >> "$GITHUB_OUTPUT"
+
+      - name: SSH deploy (checkout tag + build + restart)
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.SSH_HOST_PROD }}
+          username: ${{ secrets.SSH_USER_PROD }}
+          key: ${{ secrets.SSH_KEY_PROD }}
+          port: ${{ secrets.SSH_PORT_PROD }}
+          command_timeout: 25m
+          script: |
+            sudo -u remoto bash -lc '
+              set -e
+              cd /home/remoto/webloan/front_back/backend
+              git fetch --tags --force origin
+              git checkout --force "${{ steps.ref.outputs.tag }}"
+              echo "Desplegando tag: ${{ steps.ref.outputs.tag }} ($(git rev-parse --short HEAD))"
+              yarn install --frozen-lockfile --ignore-engines
+              yarn build
+              pm2 restart backend --update-env
+              pm2 save
+            '

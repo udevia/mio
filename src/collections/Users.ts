@@ -1,7 +1,27 @@
-import { CollectionAfterChangeHook, CollectionConfig } from "payload/types";
+import { CollectionAfterChangeHook, CollectionBeforeChangeHook, CollectionConfig } from "payload/types";
 import { NewUser } from "../graphics/emails/new-user";
 import payload from "payload";
 import { ForgotPassword } from "../graphics/emails/forgot";
+
+const beforeChangeHook: CollectionBeforeChangeHook = async ({ req, data, operation }) => {
+  if (operation === 'create') {
+    const isVendedor = req?.user && req.user.collection === 'vendedores';
+    const isUser = req?.user && req.user.collection === 'users';
+    
+    if (isVendedor) {
+      data.createdBy = {
+        relationTo: 'vendedores',
+        value: req.user.id,
+      };
+    } else if (isUser) {
+      data.createdBy = {
+        relationTo: 'users',
+        value: req.user.id,
+      };
+    }
+  }
+  return data;
+};
 
 const afterChangeHook: CollectionAfterChangeHook = async ({
   doc, // full document data
@@ -125,6 +145,7 @@ const afterChangeHook: CollectionAfterChangeHook = async ({
         }
       }
     } catch (error) {
+      /* istanbul ignore next -- inalcanzable: los bloques internos ya capturan y tragan sus errores; este catch externo nunca se ejecuta */
       console.error(`[Users] Error en proceso de creación automática de Address/Invoice:`, error);
       // No lanzar error para no bloquear la creación del usuario
     }
@@ -149,11 +170,19 @@ const Users: CollectionConfig = {
     hidden: ({ user }: { user: any }) => !user?.menuConfig?.showSales,
   },
   access: {
-    read: ({ req: { user } }): boolean => user?.users?.read,
+    read: ({ req: { user } }): boolean => {
+      if (user?.collection === 'vendedores') return true;
+      return user?.users?.read || false;
+    },
     create: ({ req: { user } }): boolean => true,
-    delete: ({ req: { user } }): boolean => user?.users?.delete,
+    update: ({ req: { user } }): boolean => {
+      if (user?.collection === 'vendedores') return true;
+      return user?.users?.update || false;
+    },
+    delete: ({ req: { user } }): boolean => user?.users?.delete || false,
   },
   hooks: {
+    beforeChange: [beforeChangeHook],
     afterChange: [afterChangeHook],
   },
   fields: [
@@ -182,6 +211,18 @@ const Users: CollectionConfig = {
         }
         return true;
       },
+    },
+    {
+      name: "dniType",
+      label: "Tipo de documento",
+      type: "select",
+      options: [
+        { label: "Cedula", value: "V" },
+        { label: "RIF", value: "J" },
+        { label: "Extranjero", value: "E" },
+        { label: "Gobierno", value: "G" },
+      ],
+      defaultValue: "V",
     },
     {
       name: "name",
@@ -587,6 +628,45 @@ const Users: CollectionConfig = {
         readOnly: true,
         description: "Fecha en la que el usuario modificó su carrito por última vez.",
       }
+    },
+    {
+      name: "gps_location",
+      label: "Ubicación GPS",
+      type: "group",
+      admin: {
+        position: "sidebar",
+        description: "Coordenadas GPS capturadas desde la aplicación.",
+      },
+      fields: [
+        { name: "lat", type: "number", label: "Latitud" },
+        { name: "lng", type: "number", label: "Longitud" },
+      ]
+    },
+    {
+      name: "document_images",
+      label: "Documentos / Fachada",
+      type: "array",
+      admin: {
+        description: "Imágenes de documentos o ubicación física del cliente.",
+      },
+      fields: [
+        {
+          name: "image",
+          type: "upload",
+          relationTo: "media",
+          required: true,
+        }
+      ]
+    },
+    {
+      name: "createdBy",
+      type: "relationship",
+      relationTo: ["vendedores", "users"],
+      admin: {
+        position: "sidebar",
+        readOnly: true,
+        description: "El vendedor o usuario que creó este perfil.",
+      },
     },
   ],
 };

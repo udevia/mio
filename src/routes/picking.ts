@@ -51,7 +51,7 @@ pickingRouter.get('/lista', async (req: any, res) => {
           }
           
           if (img && !img.startsWith('http')) {
-             img = `${payload.config.serverURL || 'https://admin.loanmayorista.site'}${img}`;
+             img = `https://galpon.loanmayorista.site${img}`;
           }
 
           return {

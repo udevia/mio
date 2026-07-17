@@ -196,22 +196,6 @@ router.post('/execute', async (req: any, res) => {
       const qtyToSubtract = trans.qtyToTransform;
       const unitsPerBulto = trans.unitsPerBulto;
 
-      // =========================================================================
-      // H-03: Chequeo estricto del inventario físico real antes de descontar
-      // =========================================================================
-      try {
-        const bulkInfo = await payload.findByID({ collection: 'productos', id: bulkId, depth: 0 });
-        const currentStock = Number(bulkInfo.stockMain) || 0;
-        if (currentStock < qtyToSubtract) {
-          return res.status(400).json({ 
-            error: `H-03: Inventario Físico Insuficiente. Intentas descontar ${qtyToSubtract} de ${bulkInfo.sku || bulkInfo.title}, pero solo hay ${currentStock} en existencia en sala de ventas.` 
-          });
-        }
-      } catch (err) {
-        console.warn('Error verificando stock de H-03:', err);
-      }
-      // =========================================================================
-
       // 2. Registrar Salida del Bulto (FEFO automático via Kardex)
       const outMov = await payload.create({
         collection: 'inventory-movements',
@@ -324,21 +308,25 @@ router.post('/execute', async (req: any, res) => {
   }
 });
 
-// GET /api/inventory-transformation/pending-orders
-// Obtiene órdenes de transformación pendientes
-router.get('/pending-orders', async (req: any, res) => {
+// GET /api/inventory-transformation/orders
+// Obtiene órdenes de transformación (pendientes y completadas)
+router.get('/orders', async (req: any, res) => {
   try {
+    const { status } = req.query;
+    const whereClause: any = {};
+    if (status) {
+      whereClause.status = { equals: status };
+    }
     const orders = await payload.find({
       collection: 'transformation-orders',
-      where: {
-        status: { equals: 'pending' }
-      },
+      where: whereClause,
       limit: 50,
+      sort: '-createdAt',
       depth: 1
     });
     res.json({ orders: orders.docs });
   } catch (error) {
-    res.status(500).json({ error: 'Error al buscar órdenes pendientes.' });
+    res.status(500).json({ error: 'Error al buscar órdenes.' });
   }
 });
 

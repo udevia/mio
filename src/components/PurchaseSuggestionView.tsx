@@ -14,6 +14,7 @@ const PurchaseSuggestionView: React.FC = () => {
   
   // Filtros
   const [selectedSupplier, setSelectedSupplier] = useState('');
+  const [selectedCategory, setSelectedCategory] = useState('');
   const [days, setDays] = useState(30);
   const [leadTime, setLeadTime] = useState(7);
   const [showAll, setShowAll] = useState(false);
@@ -42,6 +43,7 @@ const PurchaseSuggestionView: React.FC = () => {
     try {
       let url = `/api/purchases/suggestion?days=${days}&leadTime=${leadTime}&showAll=${showAll}`;
       if (selectedSupplier) url += `&supplier=${selectedSupplier}`;
+      if (selectedCategory) url += `&category=${selectedCategory}`;
       
       const res = await fetch(url);
       const data = await res.json();
@@ -226,6 +228,17 @@ const PurchaseSuggestionView: React.FC = () => {
             >
               <option value="">-- Todos los Proveedores --</option>
               {suppliers.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+            </select>
+          </div>
+
+          <div className="filter-group">
+            <label>Categoría</label>
+            <select 
+              value={selectedCategory} 
+              onChange={(e) => setSelectedCategory(e.target.value)}
+            >
+              <option value="">-- Todas las Categorías --</option>
+              {categories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select>
           </div>
           

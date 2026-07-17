@@ -21,6 +21,8 @@
     "node_modules",
     "dist",
     "build",
+    "src/**/*.test.ts",
+    "src/**/__tests__/**",
   ],
   "ts-node": {
     "transpileOnly": true,

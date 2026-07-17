@@ -139,6 +139,15 @@ const Vendedores: CollectionConfig = {
       required: true,
     },
     {
+      name: "allowCreditSales",
+      type: "checkbox",
+      label: "Permitir Ventas a Crédito (CxC)",
+      defaultValue: false,
+      admin: {
+        description: "Habilita la opción de cobrar a crédito en el frontend",
+      },
+    },
+    {
       type: "group",
       name: "orders",
       label: "Roles para ordenes",

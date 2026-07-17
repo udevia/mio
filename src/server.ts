@@ -15,6 +15,7 @@ import syncA2ProductsRouter, { startAutoSync } from "./routes/sync-a2-products";
 import a2PushProductsRouter from "./routes/a2-push-products";
 import couponsRouter from "./routes/coupons";
 import reportsRouter from "./routes/reports";
+import inventoryFixRouter from "./routes/inventory-fix";
 import inventoryTransformationRouter from "./routes/inventory-transformation";
 import cxpReportsRouter from "./routes/cxp-reports";
 import printEngineRouter from "./routes/print-engine";
@@ -62,6 +63,7 @@ app.use("/api/media", bulkUploadMediaRouter);
 // app.use("/api/cxp/reports", cxpReportsRouter); // Movido a onInit para asegurar req.user
 app.use("/api/print", printEngineRouter);
 app.use("/api/report-v2", reportEngineV2Router);
+app.use("/api/inventory-fix", inventoryFixRouter);
 app.use(purchaseSuggestionRouter);
 
 // Redirect root to Admin panel
@@ -77,6 +79,48 @@ app.get("/pos", (req, res) => {
 
 // Si necesitas servir el bundle si lo hiciéramos por archivo separado
 app.use("/pos-assets", express.static(path.resolve(__dirname, "./pos-standalone")));
+
+// Endpoint temporal para migrar usuarios
+app.get("/migrate-dnitype", async (req, res) => {
+  try {
+    const users = await payload.find({
+      collection: "users",
+      limit: 10000,
+    });
+    let count = 0;
+    for (const user of users.docs) {
+      if (!user.dniType || user.dniType === 'V') {
+        const invoices = await payload.find({
+          collection: "invoices",
+          where: { user: { equals: user.id } },
+          sort: "-createdAt",
+          limit: 10
+        });
+        let bestDniType = null;
+        for (const inv of invoices.docs) {
+          if (inv.dniType && inv.dniType !== 'V') {
+            bestDniType = inv.dniType;
+            break;
+          }
+        }
+        if (!bestDniType && invoices.docs.length > 0 && invoices.docs[0].dniType) {
+          bestDniType = invoices.docs[0].dniType;
+        }
+        if (bestDniType && bestDniType !== user.dniType) {
+          await payload.update({
+            collection: "users",
+            id: user.id,
+            data: { dniType: bestDniType }
+          });
+          count++;
+        }
+      }
+    }
+    res.send(`Migración completada. Usuarios actualizados: ${count}`);
+  } catch (err: any) {
+    res.status(500).send("Error en la migración: " + err.message);
+  }
+});
 
 // Ruta para la página de importación (antes de inicializar Payload para evitar conflictos)
 app.get("/import-products", (req, res) => {
@@ -2146,6 +2190,9 @@ payload.init({
     
     app.use("/api/cxp/reports", cxpReportsRouter);
     payload.logger.info("Rutas de reportes de CxP registradas en /api/cxp/reports");
+
+    app.use("/api/inventory-fix", inventoryFixRouter);
+    payload.logger.info("Rutas de corrección de inventario registradas en /api/inventory-fix");
 
     app.use("/api/inventory-transformation", inventoryTransformationRouter);
     payload.logger.info("Rutas de transformación de inventario registradas en /api/inventory-transformation");
