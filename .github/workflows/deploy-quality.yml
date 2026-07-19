@@ -27,7 +27,7 @@ jobs:
               cd /home/remoto/webloan/front_back/backend
               git fetch origin quality
               git reset --hard origin/quality
-              yarn install --frozen-lockfile
+              yarn install --frozen-lockfile --ignore-engines
               yarn build
               pm2 restart backend --update-env || pm2 start yarn --name backend -- serve
               pm2 save
