@@ -43,6 +43,9 @@ import Brands from "./collections/Brands";
 import ReportTemplates from "./collections/ReportTemplates";
 import SellerBackups from "./collections/SellerBackups";
 import Roles from "./collections/Roles";
+import AuditLogs from "./collections/AuditLogs";
+import RequestLogs from "./collections/RequestLogs";
+import { withAuditHooks } from "./hooks/audit";
 import CxC from "./collections/CxC";
 import CxCPayments from "./collections/CxCPayments";
 import { ALLOWED_ORIGINS, CURRENT_BACKEND_URL } from "./config/domains";
@@ -96,12 +99,16 @@ export default buildConfig({
   csrf: corsOrigins,
   rateLimit: { trustProxy: true },
   collections: [
-    Users, Pages, Products, Media, Categories, Orders, Tags, Addresses, paymentsGateway, statusOrders,
-    Exchange, Invoices, Admins, Vendedores, Supervisores, AgentConversations, Settings, Coupons,
-    Suppliers, Purchases, InventoryMovements, InventoryAdjustments, TransformationOrders, CxP,
-    PurchasesPayments, Retentions, SupplierAdvances, SupplierCreditNotes, FinancialDocuments,
-    PrintTemplates, InternalTransfers, PurchaseOrders, Receptions, InventoryLots, Taxes, Brands,
-    ReportTemplates, Banners, CxC, CxCPayments, SellerBackups, Roles
+    ...withAuditHooks([
+      Users, Pages, Products, Media, Categories, Orders, Tags, Addresses, paymentsGateway, statusOrders,
+      Exchange, Invoices, Admins, Vendedores, Supervisores, AgentConversations, Settings, Coupons,
+      Suppliers, Purchases, InventoryMovements, InventoryAdjustments, TransformationOrders, CxP,
+      PurchasesPayments, Retentions, SupplierAdvances, SupplierCreditNotes, FinancialDocuments,
+      PrintTemplates, InternalTransfers, PurchaseOrders, Receptions, InventoryLots, Taxes, Brands,
+      ReportTemplates, Banners, CxC, CxCPayments, SellerBackups, Roles,
+    ]),
+    // Colecciones de auditoría (NO se auto-auditan — excluidas en withAuditHooks)
+    AuditLogs, RequestLogs,
   ],
   globals: [ POSGlobal ],
   typescript: { outputFile: path.resolve(__dirname, "payload-types.ts") },

@@ -50,6 +50,8 @@ export interface Config {
     'cxc-payments': CxcPayment;
     'seller-backups': SellerBackup;
     roles: Role;
+    'audit-logs': AuditLog;
+    'request-logs': RequestLog;
   };
   globals: {
     pos: Po;
@@ -1230,6 +1232,55 @@ export interface SellerBackup {
     | number
     | boolean
     | null;
+  updatedAt: string;
+  createdAt: string;
+}
+export interface AuditLog {
+  id: string;
+  timestamp: string;
+  summary?: string;
+  collectionSlug: string;
+  docId?: string;
+  operation: 'create' | 'update' | 'delete';
+  actorLabel?: string;
+  actorId?: string;
+  actorCollection?: string;
+  source?: 'admin-panel' | 'api' | 'custom-route' | 'a2-sync' | 'raw-mongo' | 'system';
+  changes?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  docSnapshot?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  updatedAt: string;
+  createdAt: string;
+}
+export interface RequestLog {
+  id: string;
+  timestamp: string;
+  method?: string;
+  path?: string;
+  statusCode?: number;
+  durationMs?: number;
+  actorLabel?: string;
+  actorId?: string;
+  actorCollection?: string;
+  source?: string;
+  ip?: string;
+  userAgent?: string;
+  contentLength?: number;
   updatedAt: string;
   createdAt: string;
 }

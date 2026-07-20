@@ -25,6 +25,7 @@ import lotManagementRouter from "./routes/lot-management";
 import reportEngineV2Router from "./routes/report-engine-v2";
 import { seedRoles } from "./access/seedRoles";
 import { requireUser } from "./access/middleware";
+import { requestLogger, startRequestLogFlush } from "./middleware/requestLogger";
 
 require("dotenv").config();
 const app = express();
@@ -56,9 +57,12 @@ app.use((req, res, next) => {
     console.log(`[Server] Request multipart detectado: ${req.method} ${req.path}`);
     console.log(`[Server] Content-Length: ${contentLength ? (parseInt(contentLength) / 1024 / 1024).toFixed(2) + ' MB' : 'desconocido'}`);
   }
-  
+
   next();
 });
+
+// Auditoría de peticiones HTTP (escribe en res.on('finish'), no toca el stream)
+app.use(requestLogger);
 
 app.use("/assets", express.static(path.resolve(__dirname, "./assets")));
 app.use("/media/financial", express.static(path.resolve(__dirname, "../media/financial")));
@@ -2174,6 +2178,18 @@ payload.init({
 
     // Roles base + asignación a admins existentes (migración transparente)
     await seedRoles();
+
+    // Auditoría: índice TTL de 90 días en request-logs + arranque del flush por lotes
+    try {
+      const RLModel = (payload as any).collections?.["request-logs"]?.Model;
+      if (RLModel) {
+        await RLModel.collection.createIndex({ timestamp: 1 }, { expireAfterSeconds: 7776000 });
+        payload.logger.info("Índice TTL (90 días) creado en request-logs");
+      }
+    } catch (e: any) {
+      console.error("[audit] no se pudo crear índice TTL de request-logs:", e?.message || e);
+    }
+    startRequestLogFlush();
 
     // Iniciar sincronización automática con A2 Softway
     startAutoSync();
