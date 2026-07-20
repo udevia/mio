@@ -17,13 +17,13 @@ beforeEach(() => jest.spyOn(console, 'log').mockImplementation(() => {}));
 afterEach(() => jest.restoreAllMocks());
 
 describe('CxCPayments access', () => {
-  const a = (fn: any, user: any) => fn({ req: { user } });
-  it('read siempre true', () => expect(a(CxCPayments.access!.read!, undefined)).toBe(true));
-  it('write solo admins', () => {
+  const a = async (fn: any, user: any) => fn({ req: { user } });
+  it('read siempre true', async () => expect(await a(CxCPayments.access!.read!, undefined)).toBe(true));
+  it('write solo admins', async () => {
     for (const fn of [CxCPayments.access!.create!, CxCPayments.access!.update!, CxCPayments.access!.delete!]) {
-      expect(a(fn, undefined)).toBe(false);
-      expect(a(fn, { collection: 'vendedores' })).toBe(false);
-      expect(a(fn, { collection: 'admins' })).toBe(true);
+      expect(await a(fn, undefined)).toBe(false);
+      expect(await a(fn, { collection: 'vendedores' })).toBe(false);
+      expect(await a(fn, { collection: 'admins', role: { isSuperAdmin: true } })).toBe(true);
     }
   });
 });

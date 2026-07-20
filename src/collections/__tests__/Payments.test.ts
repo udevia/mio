@@ -3,14 +3,15 @@ import { makeMockPayload, makeReq, getHook } from '../../__tests__/helpers';
 
 describe('Payments access', () => {
   const a = Payments.access as any;
-  it('read/create requieren usuario; update/delete solo admins', () => {
-    expect(a.read({ req: { user: { id: 'u' } } })).toBe(true);
-    expect(a.read({ req: { user: null } })).toBe(false);
-    expect(a.create({ req: { user: { id: 'u' } } })).toBe(true);
-    expect(a.update({ req: { user: { collection: 'admins' } } })).toBe(true);
-    expect(a.update({ req: { user: { collection: 'users' } } })).toBe(false);
-    expect(a.delete({ req: { user: { collection: 'admins' } } })).toBe(true);
-    expect(a.delete({ req: { user: { collection: 'users' } } })).toBe(false);
+  const SA = { collection: 'admins', role: { isSuperAdmin: true } };
+  it('read/create requieren usuario; update/delete solo admins', async () => {
+    expect(await a.read({ req: { user: SA } })).toBe(true);
+    expect(await a.read({ req: { user: null } })).toBe(false);
+    expect(await a.create({ req: { user: SA } })).toBe(true);
+    expect(await a.update({ req: { user: SA } })).toBe(true);
+    expect(await a.update({ req: { user: { collection: 'users' } } })).toBe(false);
+    expect(await a.delete({ req: { user: SA } })).toBe(true);
+    expect(await a.delete({ req: { user: { collection: 'users' } } })).toBe(false);
   });
 });
 

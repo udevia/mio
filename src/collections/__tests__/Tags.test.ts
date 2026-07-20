@@ -8,10 +8,10 @@ describe('Tags', () => {
     expect(await hook({ value: 'keep', data: {} })).toBe('keep');
   });
 
-  it('access: read público, escritura por permisos', () => {
+  it('access: read público, escritura por permisos', async () => {
     const { access } = Tags;
-    expect(access.read()).toBe(true);
-    expect(access.create({ req: { user: { tags: { create: true } } } })).toBe(true);
-    expect(access.delete({ req: { user: {} } })).toBeUndefined();
+    expect(await access.read({ req: {} })).toBe(true);
+    expect(await access.create({ req: { user: { collection: 'admins', role: { permissions: { catalog: { create: true } } } } } })).toBe(true);
+    expect(await access.delete({ req: { user: { collection: 'admins', role: { permissions: {} } } } })).toBe(false);
   });
 });

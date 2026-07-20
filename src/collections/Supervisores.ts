@@ -2,6 +2,7 @@ import { CollectionAfterChangeHook, CollectionBeforeChangeHook, CollectionConfig
 import { NewUser } from "../graphics/emails/new-user";
 import payload from "payload";
 import { ForgotPassword } from "../graphics/emails/forgot";
+import { crudAccess, anyOf, isSupervisor, can, hiddenUnless } from "../access";
 
 const beforeChangeHook: CollectionBeforeChangeHook = async ({
   data,
@@ -46,32 +47,13 @@ const Supervisores: CollectionConfig = {
   },
   admin: {
     useAsTitle: "name",
-    hidden: ({ user }: { user: any }) => !user?.menuConfig?.showAdmin,
+    hidden: hiddenUnless("showAdmin"),
   },
-  access: {
-    read: ({ req: { user } }): boolean => {
-      // Supervisores pueden leer su propia información
-      // Admins pueden leer todos los supervisores
-      if (user?.collection === 'admins') return true;
-      if (user?.collection === 'supervisores' && user?.id) return true;
-      return false;
-    },
-    update: ({ req: { user } }): boolean => {
-      // Supervisores pueden actualizar su propia información
-      // Admins pueden actualizar todos los supervisores
-      if (user?.collection === 'admins') return true;
-      if (user?.collection === 'supervisores' && user?.id) return true;
-      return false;
-    },
-    create: ({ req: { user } }): boolean => {
-      // Solo admins pueden crear supervisores
-      return user?.collection === 'admins';
-    },
-    delete: ({ req: { user } }): boolean => {
-      // Solo admins pueden eliminar supervisores
-      return user?.collection === 'admins';
-    },
-  },
+  // supervisores acceden a su propia colección; admins con permiso admin gestionan
+  access: crudAccess("admin", {
+    read: anyOf(isSupervisor, can("admin", "read")),
+    update: anyOf(isSupervisor, can("admin", "update")),
+  }),
   hooks: {
     beforeChange: [beforeChangeHook],
     afterChange: [afterChangeHook],

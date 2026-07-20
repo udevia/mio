@@ -42,6 +42,13 @@ import Banners from "./collections/Banners";
 import Brands from "./collections/Brands";
 import ReportTemplates from "./collections/ReportTemplates";
 import SellerBackups from "./collections/SellerBackups";
+import Roles from "./collections/Roles";
+import AuditLogs from "./collections/AuditLogs";
+import RequestLogs from "./collections/RequestLogs";
+import { withAuditHooks } from "./hooks/audit";
+import ServerLogsDashboard from "./components/ServerLogsDashboard";
+import ForcePasswordChange from "./components/ForcePasswordChange";
+import CreateUserView from "./components/CreateUserView";
 import CxC from "./collections/CxC";
 import CxCPayments from "./collections/CxCPayments";
 import { ALLOWED_ORIGINS, CURRENT_BACKEND_URL } from "./config/domains";
@@ -63,7 +70,11 @@ const corsOrigins: string[] = (ALLOWED_ORIGINS && Array.isArray(ALLOWED_ORIGINS)
   ? [...ALLOWED_ORIGINS] 
   : ['https://loanmayorista.site', 'https://galpon.loanmayorista.site', 'http://localhost:3000', 'http://localhost:5000'];
 
-const serverURL = process.env.PAYLOAD_URL || (process.env.NODE_ENV === 'production' ? 'https://galpon.loanmayorista.site' : CURRENT_BACKEND_URL) || 'https://galpon.loanmayorista.site';
+// IMPORTANTE: el admin es un bundle de cliente; webpack solo inyecta variables con
+// prefijo PAYLOAD_PUBLIC_. PAYLOAD_URL NO llega al navegador → por eso serverURL debe
+// venir de PAYLOAD_PUBLIC_SERVER_URL (si no, el cliente cae al fallback y apunta al
+// dominio equivocado). Debe estar presente EN EL BUILD (ver build:payload que carga .env).
+const serverURL = process.env.PAYLOAD_PUBLIC_SERVER_URL || process.env.PAYLOAD_URL || (process.env.NODE_ENV === 'production' ? 'https://galpon.loanmayorista.site' : CURRENT_BACKEND_URL) || 'https://galpon.loanmayorista.site';
 
 export default buildConfig({
   serverURL: serverURL,
@@ -76,6 +87,7 @@ export default buildConfig({
     },
     components: {
       graphics: { Logo, Icon },
+      providers: [ForcePasswordChange],
       routes: [
         { path: '/kardex-report', Component: KardexReportView },
         { path: '/reporting', Component: ReportingCentral },
@@ -87,6 +99,8 @@ export default buildConfig({
         { path: '/warehouse-picking', Component: PickingView },
         { path: '/lot-regularizer', Component: LotRegularizer },
         { path: '/expiry-report', Component: ExpiryReportView },
+        { path: '/server-logs', Component: ServerLogsDashboard },
+        { path: '/create-user', Component: CreateUserView },
       ],
       afterNavLinks: [AfterNav],
     },
@@ -95,12 +109,16 @@ export default buildConfig({
   csrf: corsOrigins,
   rateLimit: { trustProxy: true },
   collections: [
-    Users, Pages, Products, Media, Categories, Orders, Tags, Addresses, paymentsGateway, statusOrders,
-    Exchange, Invoices, Admins, Vendedores, Supervisores, AgentConversations, Settings, Coupons,
-    Suppliers, Purchases, InventoryMovements, InventoryAdjustments, TransformationOrders, CxP,
-    PurchasesPayments, Retentions, SupplierAdvances, SupplierCreditNotes, FinancialDocuments,
-    PrintTemplates, InternalTransfers, PurchaseOrders, Receptions, InventoryLots, Taxes, Brands,
-    ReportTemplates, Banners, CxC, CxCPayments, SellerBackups
+    ...withAuditHooks([
+      Users, Pages, Products, Media, Categories, Orders, Tags, Addresses, paymentsGateway, statusOrders,
+      Exchange, Invoices, Admins, Vendedores, Supervisores, AgentConversations, Settings, Coupons,
+      Suppliers, Purchases, InventoryMovements, InventoryAdjustments, TransformationOrders, CxP,
+      PurchasesPayments, Retentions, SupplierAdvances, SupplierCreditNotes, FinancialDocuments,
+      PrintTemplates, InternalTransfers, PurchaseOrders, Receptions, InventoryLots, Taxes, Brands,
+      ReportTemplates, Banners, CxC, CxCPayments, SellerBackups, Roles,
+    ]),
+    // Colecciones de auditoría (NO se auto-auditan — excluidas en withAuditHooks)
+    AuditLogs, RequestLogs,
   ],
   globals: [ POSGlobal ],
   typescript: { outputFile: path.resolve(__dirname, "payload-types.ts") },

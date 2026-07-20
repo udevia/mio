@@ -1,5 +1,6 @@
 import { CollectionConfig } from 'payload/types';
 import ReportPreviewV2 from '../components/ReportPreviewV2';
+import { crudAccess, anyLoggedIn } from '../access';
 
 const ReportTemplates: CollectionConfig = {
   slug: 'report-templates',
@@ -12,12 +13,7 @@ const ReportTemplates: CollectionConfig = {
     group: 'Laboratorio',
     description: 'Formatos experimentales con motor HTML/Handlebars.',
   },
-  access: {
-    read: ({ req: { user } }) => Boolean(user),
-    create: ({ req: { user } }) => user?.collection === 'admins',
-    update: ({ req: { user } }) => user?.collection === 'admins',
-    delete: ({ req: { user } }) => user?.collection === 'admins',
-  },
+  access: crudAccess('reports', { read: anyLoggedIn }),
   fields: [
     {
       name: 'name',

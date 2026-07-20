@@ -178,7 +178,7 @@ export async function saveMessage(
             toolsUsed: msg.toolsUsed?.map((tool) => ({ tool })) || [],
             metadata: msg.metadata,
           })),
-          context: updatedContext,
+          context: updatedContext as any,
           messageCount: updatedMessages.length,
           updatedAt: new Date().toISOString(),
         },
@@ -197,7 +197,7 @@ export async function saveMessage(
             toolsUsed: msg.toolsUsed?.map((tool) => ({ tool })) || [],
             metadata: msg.metadata,
           })),
-          context: updatedContext,
+          context: updatedContext as any,
           messageCount: updatedMessages.length,
           isActive: true,
         },
@@ -272,7 +272,7 @@ export async function updateConversationContext(
           context: {
             ...currentContext,
             ...contextUpdates,
-          },
+          } as any,
         },
       });
     }

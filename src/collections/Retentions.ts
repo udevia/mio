@@ -1,4 +1,5 @@
 import { CollectionConfig } from 'payload/types';
+import { crudAccess } from '../access';
 
 const Retentions: CollectionConfig = {
   slug: 'retenciones-compras',
@@ -11,6 +12,7 @@ const Retentions: CollectionConfig = {
     defaultColumns: ['cxp', 'amount', 'date', 'supplier'],
     group: 'Finanzas',
   },
+  access: crudAccess('finance'),
   hooks: {
     afterChange: [
       async ({ doc, operation, req }) => {

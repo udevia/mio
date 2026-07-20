@@ -11,21 +11,22 @@ afterEach(() => jest.restoreAllMocks());
 describe('Supervisores', () => {
   it('slug', () => expect(Supervisores.slug).toBe('supervisores'));
 
-  const a = (fn: any, user: any) => fn({ req: { user } });
+  const a = async (fn: any, user: any) => fn({ req: { user } });
+  const SA = { collection: 'admins', role: { isSuperAdmin: true } };
 
-  it('read/update: admin y propio supervisor sí, resto no', () => {
-    expect(a(Supervisores.access!.read!, { collection: 'admins' })).toBe(true);
-    expect(a(Supervisores.access!.read!, { collection: 'supervisores', id: 's1' })).toBe(true);
-    expect(a(Supervisores.access!.read!, { collection: 'users' })).toBe(false);
-    expect(a(Supervisores.access!.update!, { collection: 'supervisores', id: 's1' })).toBe(true);
-    expect(a(Supervisores.access!.update!, undefined)).toBe(false);
+  it('read/update: admin y propio supervisor sí, resto no', async () => {
+    expect(await a(Supervisores.access!.read!, SA)).toBe(true);
+    expect(await a(Supervisores.access!.read!, { collection: 'supervisores', id: 's1' })).toBe(true);
+    expect(await a(Supervisores.access!.read!, { collection: 'users' })).toBe(false);
+    expect(await a(Supervisores.access!.update!, { collection: 'supervisores', id: 's1' })).toBe(true);
+    expect(await a(Supervisores.access!.update!, undefined)).toBe(false);
   });
 
-  it('create/delete solo admins', () => {
-    expect(a(Supervisores.access!.create!, { collection: 'admins' })).toBe(true);
-    expect(a(Supervisores.access!.create!, { collection: 'supervisores', id: 's1' })).toBe(false);
-    expect(a(Supervisores.access!.delete!, { collection: 'admins' })).toBe(true);
-    expect(a(Supervisores.access!.delete!, undefined)).toBe(false);
+  it('create/delete solo admins', async () => {
+    expect(await a(Supervisores.access!.create!, SA)).toBe(true);
+    expect(await a(Supervisores.access!.create!, { collection: 'supervisores', id: 's1' })).toBe(false);
+    expect(await a(Supervisores.access!.delete!, SA)).toBe(true);
+    expect(await a(Supervisores.access!.delete!, undefined)).toBe(false);
   });
 
   it('forgotPassword genera subject/HTML', () => {
@@ -37,8 +38,8 @@ describe('Supervisores', () => {
 
   it('hidden depende de showAdmin', () => {
     const hidden = Supervisores.admin!.hidden as any;
-    expect(hidden({ user: {} })).toBe(true);
-    expect(hidden({ user: { menuConfig: { showAdmin: true } } })).toBe(false);
+    expect(hidden({ user: { collection: 'supervisores' } })).toBe(true);
+    expect(hidden({ user: { collection: 'admins', role: { menuVisibility: { showAdmin: true } } } })).toBe(false);
   });
 
   it('hooks: beforeChange devuelve data, afterChange envía email', async () => {

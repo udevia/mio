@@ -1,6 +1,7 @@
 import { CollectionConfig, FieldHook, CollectionBeforeChangeHook, CollectionAfterReadHook } from "payload/types";
 import CostUnlocker from "../components/CostUnlocker";
 import KardexAuditor from "../components/KardexAuditor";
+import { crudAccess, publicAccess, hiddenUnless } from "../access";
 
 const formatSlug: FieldHook = async ({ value, data }) => {
   // return formatted version of title if exists, else return unmodified value
@@ -170,15 +171,10 @@ const syncComboStockBeforeChange: CollectionBeforeChangeHook = async ({ data, re
 // Example Collection - For reference only, this must be added to payload.config.ts to be used.
 const Examples: CollectionConfig = {
   slug: "productos",
-  access: {
-    read: (): boolean => true, // Everyone can read Media
-    update: ({ req: { user } }): boolean => user?.products?.update,
-    create: ({ req: { user } }): boolean => user?.products?.create,
-    delete: ({ req: { user } }): boolean => user?.products?.delete,
-  },
+  access: crudAccess("catalog", { read: publicAccess }),
   admin: {
     useAsTitle: "title",
-    hidden: ({ user }: { user: any }) => !user?.menuConfig?.showInventory,
+    hidden: hiddenUnless("showInventory"),
   },
  hooks: {
     beforeChange: [assignDefaultImage, syncTaxRate, syncComboStockBeforeChange],

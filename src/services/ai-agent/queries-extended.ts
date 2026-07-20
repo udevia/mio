@@ -108,11 +108,11 @@ export async function getOrderById(params: {
     id: order.id,
     number: order.number,
     total: order.total,
-    status: order.status?.name,
+    status: (order.status as any)?.name,
     customer: {
-      name: order.user?.name,
-      email: order.user?.email,
-      phone: order.user?.phone,
+      name: (order.user as any)?.name,
+      email: (order.user as any)?.email,
+      phone: (order.user as any)?.phone,
     },
     address: order.address,
     products: order.products?.map((item: any) => ({
@@ -394,7 +394,7 @@ export async function getUserById(params: {
     name: user.name,
     email: user.email,
     phone: user.phone,
-    role: user.role,
+    role: (user as any).role,
   };
 
   if (includeOrders) {

@@ -2,6 +2,7 @@ import { CollectionAfterChangeHook, CollectionConfig } from "payload/types";
 import { NewUser } from "../graphics/emails/new-user";
 import payload from "payload";
 import { ForgotPassword } from "../graphics/emails/forgot";
+import { crudAccess, hiddenUnless, userIsSuperAdmin, canEnterAdminPanel, anyOf, isOwnUser, can } from "../access";
 
 const afterChangeHook: CollectionAfterChangeHook = async ({
   doc, // full document data
@@ -19,6 +20,15 @@ const afterChangeHook: CollectionAfterChangeHook = async ({
   }
 };
 
+// Cuando el usuario cambia SU PROPIA contraseña, se levanta la obligación de cambiarla.
+// (Un reset hecho por otro admin apunta a otro id → no limpia el flag, lo deja en true.)
+const clearMustChangeOnSelfPassword: any = ({ data, req, operation, originalDoc }: any) => {
+  if (operation === "update" && data?.password && req?.user && String(req.user.id) === String(originalDoc?.id)) {
+    data.mustChangePassword = false;
+  }
+  return data;
+};
+
 const Admins: CollectionConfig = {
   slug: "admins",
   auth: {
@@ -32,15 +42,13 @@ const Admins: CollectionConfig = {
   },
   admin: {
     useAsTitle: "email",
-    hidden: ({ user }: { user: any }) => user?.menuConfig?.showAdmin === false,
+    hidden: hiddenUnless("showAdmin"),
   },
-  access: {
-    read: ({ req: { user } }): boolean => user?.users.read,
-    update: ({ req: { user } }): boolean => user?.users.update,
-    create: ({ req: { user } }): boolean => user?.users.create,
-    delete: ({ req: { user } }): boolean => user?.users.delete,
-  },
+  // update: además del permiso admin, cada quien puede editar su propio registro
+  // (necesario para cambiar su contraseña, incluso con mustChangePassword activo).
+  access: { ...crudAccess("admin"), update: anyOf(isOwnUser, can("admin", "update")), admin: canEnterAdminPanel as any },
   hooks: {
+    beforeChange: [clearMustChangeOnSelfPassword],
     afterChange: [afterChangeHook],
   },
   fields: [
@@ -53,426 +61,31 @@ const Admins: CollectionConfig = {
       defaultValue: " ",
       required: true,
     },
-    // ========== CONTROL DE VISIBILIDAD DE MENÚ (MENÚ DE NAVEGACIÓN) ==========
     {
-      type: "group",
-      name: "menuConfig",
-      label: "Acceso a Colecciones (Menú)",
+      name: "role",
+      type: "relationship",
+      relationTo: "roles",
+      label: "Rol de acceso",
+      required: true,
       admin: {
-        description: "🚨 Marca los módulos que este administrador podrá ver en la barra lateral izquierda.",
+        description:
+          "Define qué puede ver y hacer este administrador en el panel.",
       },
-      fields: [
-        {
-          type: "row",
-          fields: [
-            {
-              name: "showInventory",
-              type: "checkbox",
-              label: "📦 Inventario (Productos, Categorías, Almacenes)",
-              defaultValue: true,
-              admin: { width: "50%" },
-            },
-            {
-              name: "showSales",
-              type: "checkbox",
-              label: "💰 Ventas (Órdenes, Clientes, Facturas)",
-              defaultValue: true,
-              admin: { width: "50%" },
-            },
-          ],
-        },
-        {
-          type: "row",
-          fields: [
-            {
-              name: "showPurchasing",
-              type: "checkbox",
-              label: "🛒 Compras (Proveedores, Compras, O.C.)",
-              defaultValue: true,
-              admin: { width: "50%" },
-            },
-            {
-              name: "showFinance",
-              type: "checkbox",
-              label: "💵 Finanzas (Pagos, CxP, Tasa de Cambio)",
-              defaultValue: true,
-              admin: { width: "50%" },
-            },
-          ],
-        },
-        {
-          type: "row",
-          fields: [
-            {
-              name: "showAI",
-              type: "checkbox",
-              label: "🤖 Agente IA e Inteligencia",
-              defaultValue: true,
-              admin: { width: "50%" },
-            },
-            {
-              name: "showUtils",
-              type: "checkbox",
-              label: "🛠️ Utilidades (Multimedia, Plantillas, CMS)",
-              defaultValue: true,
-              admin: { width: "50%" },
-            },
-          ],
-        },
-        {
-          type: "row",
-          fields: [
-            {
-              name: "showAdmin",
-              type: "checkbox",
-              label: "⚙️ Configuración y Administradores",
-              defaultValue: true,
-              admin: { width: "100%" },
-            },
-          ],
-        },
-      ],
+      // Solo un super-admin puede cambiar roles — evita auto-escalada de privilegios.
+      access: {
+        update: async ({ req }) => userIsSuperAdmin(req?.user),
+      },
     },
     {
-      type: "group",
-      name: "products",
-      label: "Productos",
-      fields: [
-        {
-          type: "checkbox",
-          name: "create",
-          defaultValue: true,
-          label: "Crear productos",
-        },
-        {
-          type: "checkbox",
-          name: "read",
-          defaultValue: true,
-          label: "Leer productos",
-        },
-        {
-          type: "checkbox",
-          name: "update",
-          defaultValue: true,
-          label: "Actualizar productos",
-        },
-        {
-          type: "checkbox",
-          name: "delete",
-          defaultValue: true,
-          label: "Eliminar productos",
-        },
-      ],
-    },
-    {
-      type: "group",
-      name: "pages",
-      label: "roles paginas",
-      fields: [
-        {
-          type: "checkbox",
-          name: "create",
-          defaultValue: true,
-          label: "Crear paginas",
-        },
-        {
-          type: "checkbox",
-          name: "read",
-          defaultValue: true,
-          label: "Leer paginas",
-        },
-        {
-          type: "checkbox",
-          name: "update",
-          defaultValue: true,
-          label: "Actualizar paginas",
-        },
-        {
-          type: "checkbox",
-          name: "delete",
-          defaultValue: true,
-          label: "Eliminar paginas",
-        },
-      ],
-    },
-    {
-      type: "group",
-      name: "categories",
-      label: "Rol para las categorias",
-      fields: [
-        {
-          type: "checkbox",
-          name: "create",
-          defaultValue: true,
-          label: "Crear categoria",
-        },
-        {
-          type: "checkbox",
-          name: "read",
-          defaultValue: true,
-          label: "Leer categoria",
-        },
-        {
-          type: "checkbox",
-          name: "update",
-          defaultValue: true,
-          label: "Actualizar categoria",
-        },
-        {
-          type: "checkbox",
-          name: "delete",
-          defaultValue: true,
-          label: "Eliminar categoria",
-        },
-      ],
-    },
-    {
-      type: "group",
-      name: "orders",
-      label: "Roles para ordenes",
-      fields: [
-        {
-          type: "checkbox",
-          name: "create",
-          defaultValue: true,
-          label: "Crear ordenes",
-        },
-        {
-          type: "checkbox",
-          name: "read",
-          defaultValue: true,
-          label: "Leer ordenes",
-        },
-        {
-          type: "checkbox",
-          name: "update",
-          defaultValue: true,
-          label: "Actualizar ordenes",
-        },
-        {
-          type: "checkbox",
-          name: "delete",
-          defaultValue: true,
-          label: "Eliminar ordenes",
-        },
-      ],
-    },
-    {
-      type: "group",
-      name: "tags",
-      label: "Roles para las etiquetas",
-      fields: [
-        {
-          type: "checkbox",
-          name: "create",
-          defaultValue: true,
-          label: "Crear etiquetas",
-        },
-        {
-          type: "checkbox",
-          name: "read",
-          defaultValue: true,
-          label: "Leer etiquetas",
-        },
-        {
-          type: "checkbox",
-          name: "update",
-          defaultValue: true,
-          label: "Actualizar etiquetas",
-        },
-        {
-          type: "checkbox",
-          name: "delete",
-          defaultValue: true,
-          label: "Eliminar etiquetas",
-        },
-      ],
-    },
-    {
-      type: "group",
-      name: "users",
-      label: "Roles para los usuarios",
-      fields: [
-        {
-          type: "checkbox",
-          name: "create",
-          defaultValue: true,
-          label: "Crear usuarios",
-        },
-        {
-          type: "checkbox",
-          name: "read",
-          defaultValue: true,
-          label: "Leer usuarios",
-        },
-        {
-          type: "checkbox",
-          name: "update",
-          defaultValue: true,
-          label: "Actualizar usuarios",
-        },
-        {
-          type: "checkbox",
-          name: "delete",
-          defaultValue: true,
-          label: "Eliminar usuarios",
-        },
-      ],
-    },
-    {
-      type: "group",
-      name: "addresses",
-      label: "Roles para las direcciones",
-      fields: [
-        {
-          type: "checkbox",
-          name: "create",
-          defaultValue: true,
-          label: "Crear direcciones",
-        },
-        {
-          type: "checkbox",
-          name: "read",
-          defaultValue: true,
-          label: "Leer direcciones",
-        },
-        {
-          type: "checkbox",
-          name: "update",
-          defaultValue: true,
-          label: "Actualizar direcciones",
-        },
-        {
-          type: "checkbox",
-          name: "delete",
-          defaultValue: true,
-          label: "Eliminar direcciones",
-        },
-      ],
-    },
-    {
-      type: "group",
-      name: "payments",
-      label: "Roles para los pagos",
-      fields: [
-        {
-          type: "checkbox",
-          name: "create",
-          defaultValue: true,
-          label: "Crear medios de pago",
-        },
-        {
-          type: "checkbox",
-          name: "read",
-          defaultValue: true,
-          label: "Leer medios de pago",
-        },
-        {
-          type: "checkbox",
-          name: "update",
-          defaultValue: true,
-          label: "Actualizar medios de pago",
-        },
-        {
-          type: "checkbox",
-          name: "delete",
-          defaultValue: true,
-          label: "Eliminar medios de pago",
-        },
-      ],
-    },
-    {
-      type: "group",
-      name: "statusOrders",
-      label: "Roles para los estado de ordenes",
-      fields: [
-        {
-          type: "checkbox",
-          name: "create",
-          defaultValue: true,
-          label: "Crear estados de ordenes",
-        },
-        {
-          type: "checkbox",
-          name: "read",
-          defaultValue: true,
-          label: "Leer estados de ordenes",
-        },
-        {
-          type: "checkbox",
-          name: "update",
-          defaultValue: true,
-          label: "Actualizar estados de ordenes",
-        },
-        {
-          type: "checkbox",
-          name: "delete",
-          defaultValue: true,
-          label: "Eliminar estados de ordenes",
-        },
-      ],
-    },
-    {
-      type: "group",
-      name: "exchange",
-      label: "Roles para la tasa de cambio",
-      fields: [
-        {
-          type: "checkbox",
-          name: "create",
-          defaultValue: true,
-          label: "Crear tasa de cambio",
-        },
-        {
-          type: "checkbox",
-          name: "read",
-          defaultValue: true,
-          label: "Leer tasa de cambio",
-        },
-        {
-          type: "checkbox",
-          name: "update",
-          defaultValue: true,
-          label: "Actualizar tasa de cambio",
-        },
-        {
-          type: "checkbox",
-          name: "delete",
-          defaultValue: true,
-          label: "Eliminar tasa de cambio",
-        },
-      ],
-    },
-    {
-      type: "group",
-      name: "invoices",
-      label: "Roles para la facturación",
-      fields: [
-        {
-          type: "checkbox",
-          name: "create",
-          defaultValue: true,
-          label: "Crear facturas",
-        },
-        {
-          type: "checkbox",
-          name: "read",
-          defaultValue: true,
-          label: "Leer facturas",
-        },
-        {
-          type: "checkbox",
-          name: "update",
-          defaultValue: true,
-          label: "Actualizar facturas",
-        },
-        {
-          type: "checkbox",
-          name: "delete",
-          defaultValue: true,
-          label: "Eliminar facturas",
-        },
-      ],
+      name: "mustChangePassword",
+      type: "checkbox",
+      label: "Debe cambiar contraseña al iniciar sesión",
+      defaultValue: false,
+      admin: {
+        position: "sidebar",
+        description:
+          "Si está activo, el usuario no puede operar hasta cambiar su contraseña temporal.",
+      },
     },
   ],
 };

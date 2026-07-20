@@ -1,5 +1,6 @@
 import express, { Request, Response } from 'express';
 import payload from 'payload';
+import { logAudit } from '../hooks/audit';
 
 const router = express.Router();
 
@@ -194,6 +195,7 @@ router.post('/bulk-fix', async (req: Request, res: Response) => {
         errors.push(`${productId}: ${err.message}`);
       }
     }
+    logAudit({ collectionSlug: 'productos', operation: 'update', req, changes: { bulkFix: { after: `${fixedCount} productos corregidos` } }, sourceOverride: 'raw_mongo' });
     return res.json({ success: true, fixedCount, errors });
   } catch (error: any) {
     return res.status(500).json({ error: error.message });
@@ -271,6 +273,7 @@ router.post('/recalculate', async (req: Request, res: Response) => {
       },
     });
 
+    logAudit({ collectionSlug: 'productos', docId: String(productId), operation: 'update', req, changes: { recalculoKardex: { after: `finalStock=${runG}` } }, sourceOverride: 'raw_mongo' });
     return res.json({ success: true, finalStock: runG });
   } catch (error: any) {
     return res.status(500).json({ error: error.message });
@@ -304,6 +307,7 @@ router.post('/initialize', async (req: Request, res: Response) => {
       overrideAccess: true,
     });
 
+    logAudit({ collectionSlug: 'productos', docId: String(productId), operation: 'update', req, changes: { initializeStock: { after: stockVal } }, sourceOverride: 'raw_mongo' });
     return res.json({ success: true, initialStock: stockVal });
   } catch (error: any) {
     return res.status(500).json({ error: error.message });

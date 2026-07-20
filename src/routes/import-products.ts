@@ -1,5 +1,6 @@
 import express, { Request, Response } from "express";
 import payload from "payload";
+import { userCan } from "../access";
 
 const router = express.Router();
 
@@ -525,7 +526,7 @@ router.post("/products", async (req: Request, res: Response) => {
                 quantity: Math.abs(delta),
                 referenceDocument: 'Importación Masiva / A2',
                 notes: `Ajuste por importación masiva. Stock previo ecommerce: ${currentStock}, Importado: ${newStock}`,
-              }
+              } as any
             });
             console.log(`[Import] Kardex: Registrado ajuste de ${delta} para producto ${a2Product.codigo}`);
           }
@@ -541,7 +542,7 @@ router.post("/products", async (req: Request, res: Response) => {
           // El productData ya incluye el campo rubro si está presente en el JSON
           const newProd = await payload.create({
             collection: "productos",
-            data: productData, // Incluye el campo rubro si está presente
+            data: productData as any, // Incluye el campo rubro si está presente
           });
 
           // v17: Saldo inicial en Kardex
@@ -555,7 +556,7 @@ router.post("/products", async (req: Request, res: Response) => {
                 quantity: Number(productData.quantity),
                 referenceDocument: 'Importación Inicial',
                 notes: 'Carga inicial de inventario vía importación masiva.',
-              }
+              } as any
             });
           }
           result.created++;
@@ -706,7 +707,7 @@ router.get("/products/verify-key", async (req: Request, res: Response) => {
         user: {
           email: user.email,
           name: user.name,
-          hasProductCreatePermission: !!user.products?.create,
+          hasProductCreatePermission: await userCan(user, "catalog", "create"),
         },
       });
     } else {

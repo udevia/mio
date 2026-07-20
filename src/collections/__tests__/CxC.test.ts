@@ -1,6 +1,7 @@
 import CxC from '../CxC';
 
-const a = (fn: any, user: any) => fn({ req: { user } });
+const a = async (fn: any, user: any) => fn({ req: { user } });
+const SA = { collection: 'admins', role: { isSuperAdmin: true } };
 
 describe('CxC', () => {
   it('slug', () => expect(CxC.slug).toBe('cxc'));
@@ -13,15 +14,15 @@ describe('CxC', () => {
     ]);
   });
 
-  it('create siempre false (solo webhook)', () => {
-    expect(a(CxC.access!.create!, { collection: 'admins' })).toBe(false);
+  it('create siempre false (solo webhook)', async () => {
+    expect(await a(CxC.access!.create!, SA)).toBe(false);
   });
 
-  it('update/delete solo admins', () => {
-    expect(a(CxC.access!.update!, undefined)).toBe(false);
-    expect(a(CxC.access!.update!, { collection: 'admins' })).toBe(true);
-    expect(a(CxC.access!.update!, { collection: 'vendedores' })).toBe(false);
-    expect(a(CxC.access!.delete!, undefined)).toBe(false);
-    expect(a(CxC.access!.delete!, { collection: 'admins' })).toBe(true);
+  it('update/delete solo admins', async () => {
+    expect(await a(CxC.access!.update!, undefined)).toBe(false);
+    expect(await a(CxC.access!.update!, SA)).toBe(true);
+    expect(await a(CxC.access!.update!, { collection: 'vendedores' })).toBe(false);
+    expect(await a(CxC.access!.delete!, undefined)).toBe(false);
+    expect(await a(CxC.access!.delete!, SA)).toBe(true);
   });
 });

@@ -1,4 +1,5 @@
 import { CollectionConfig } from 'payload/types';
+import { crudAccess, hiddenUnless } from '../access';
 
 const InventoryLots: CollectionConfig = {
   slug: 'inventory-lots',
@@ -10,14 +11,9 @@ const InventoryLots: CollectionConfig = {
     useAsTitle: 'lotNumber',
     defaultColumns: ['product', 'lotNumber', 'expiryDate', 'warehouse', 'quantity'],
     group: 'Inventario',
-    hidden: ({ user }: { user: any }) => !user?.menuConfig?.showInventory,
+    hidden: hiddenUnless('showInventory'),
   },
-  access: {
-    read: ({ req: { user } }) => Boolean(user),
-    create: ({ req: { user } }) => Boolean(user),
-    update: ({ req: { user } }) => Boolean(user),
-    delete: ({ req: { user } }) => user?.collection === 'admins',
-  },
+  access: crudAccess('inventory'),
   fields: [
     {
       name: 'product',

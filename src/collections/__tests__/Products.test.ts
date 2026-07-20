@@ -99,10 +99,10 @@ describe('Products — field hooks y access', () => {
     expect(hook({ value: 'x' })).toBe('x');
   });
 
-  it('access: read público, escritura por permisos', () => {
+  it('access: read público, escritura por permisos', async () => {
     const { access } = Products;
-    expect(access.read()).toBe(true);
-    expect(access.create({ req: { user: { products: { create: true } } } })).toBe(true);
-    expect(access.update({ req: { user: {} } })).toBeUndefined();
+    expect(await access.read({ req: {} })).toBe(true);
+    expect(await access.create({ req: { user: { collection: 'admins', role: { permissions: { catalog: { create: true } } } } } })).toBe(true);
+    expect(await access.update({ req: { user: { collection: 'admins', role: { permissions: {} } } } })).toBe(false);
   });
 });

@@ -1,0 +1,139 @@
+import type { Access } from "payload/config";
+import payload from "payload";
+
+// ========== Recursos y operaciones ==========
+// Los permisos se agrupan por dominio de negocio, no por colección individual.
+export const RESOURCES = [
+  "catalog", // Products, Categories, Brands, Tags, Banners, Pages
+  "sales", // Orders, statusOrders, Coupons, Invoices, exchange, PaymentGateway
+  "inventory", // InventoryLots, InventoryMovements, InventoryAdjustments, InternalTransfers, TransformationOrders
+  "purchasing", // Suppliers, PurchaseOrders, Purchases, Receptions
+  "finance", // CxP, CxC, Payments, Retentions, Advances, CreditNotes, FinancialDocuments, Taxes
+  "customers", // Users, Addresses, SellerBackups
+  "admin", // Admins, Vendedores, Supervisores, Settings, Roles
+  "media", // Media
+  "reports", // rutas custom de reportes
+  "tools", // imports, fixes, lot-management, picking
+] as const;
+
+export type Resource = (typeof RESOURCES)[number];
+export type CrudOp = "create" | "read" | "update" | "delete";
+
+// ========== Cache de roles ==========
+// req.user.role puede llegar como id (string) o doc populado según depth.
+// Cache en memoria con TTL corto; se invalida activamente desde los hooks de Roles.
+const roleCache = new Map<string, { doc: any; exp: number }>();
+const ROLE_CACHE_TTL_MS = 60_000;
+
+export function invalidateRoleCache(roleId?: string) {
+  if (roleId) roleCache.delete(roleId);
+  else roleCache.clear();
+}
+
+export async function resolveRole(user: any): Promise<any | null> {
+  if (!user || user.collection !== "admins" || !user.role) return null;
+  // Populado por depth de auth (relación resuelta = objeto)
+  if (typeof user.role === "object") return user.role;
+  const roleId = String(user.role);
+  const cached = roleCache.get(roleId);
+  if (cached && cached.exp > Date.now()) return cached.doc;
+  try {
+    const doc = await payload.findByID({ collection: "roles", id: roleId });
+    roleCache.set(roleId, { doc, exp: Date.now() + ROLE_CACHE_TTL_MS });
+    return doc;
+  } catch (e) {
+    console.error(`[access] no se pudo resolver rol ${roleId}:`, e);
+    return null;
+  }
+}
+
+// ========== Checks base ==========
+export async function userIsSuperAdmin(user: any): Promise<boolean> {
+  const role = await resolveRole(user);
+  return Boolean(role?.isSuperAdmin);
+}
+
+export async function userCan(
+  user: any,
+  resource: Resource,
+  op: CrudOp
+): Promise<boolean> {
+  if (!user || user.collection !== "admins") return false;
+  // Bloqueo estricto: mientras deba cambiar su contraseña temporal, no puede ESCRIBIR
+  // nada (sí leer, para navegar y cambiarla). El cambio de su propia contraseña pasa
+  // por el access `self` de Admins, que no usa userCan, así que no queda atrapado.
+  if (op !== "read" && user.mustChangePassword === true) return false;
+  const role = await resolveRole(user);
+  if (!role) return false;
+  if (role.isSuperAdmin) return true;
+  return Boolean(role.permissions?.[resource]?.[op]);
+}
+
+// ========== Access functions de Payload ==========
+// can('inventory','update') → access function para colecciones.
+export const can =
+  (resource: Resource, op: CrudOp): Access =>
+  async ({ req }) =>
+    userCan(req?.user, resource, op);
+
+export const isSuperAdmin: Access = async ({ req }) =>
+  userIsSuperAdmin(req?.user);
+
+// Gate de entrada al panel admin (access.admin de la colección Admins).
+// Super-admin siempre; el resto según el flag canAccessAdminPanel del rol.
+export const canEnterAdminPanel: Access = async ({ req }) => {
+  const role = await resolveRole(req?.user);
+  if (!role) return false;
+  return role.isSuperAdmin === true || role.canAccessAdminPanel === true;
+};
+
+// OR lógico de access functions — para excepciones de negocio
+// (ej: anyOf(can('customers','update'), isVendedor))
+export const anyOf =
+  (...fns: Access[]): Access =>
+  async (args) => {
+    for (const fn of fns) {
+      if (await fn(args)) return true;
+    }
+    return false;
+  };
+
+export const isVendedor: Access = ({ req }) =>
+  req?.user?.collection === "vendedores";
+
+export const isSupervisor: Access = ({ req }) =>
+  req?.user?.collection === "supervisores";
+
+export const isOwnUser: Access = ({ req, id }) =>
+  Boolean(req?.user && id && String(req.user.id) === String(id));
+
+export const anyLoggedIn: Access = ({ req }) => Boolean(req?.user);
+
+export const publicAccess: Access = () => true;
+
+// CRUD completo de una vez, con overrides para excepciones:
+// access: crudAccess('catalog', { read: publicAccess })
+export function crudAccess(
+  resource: Resource,
+  overrides: Partial<Record<CrudOp, Access>> = {}
+): Record<CrudOp, Access> {
+  return {
+    create: overrides.create ?? can(resource, "create"),
+    read: overrides.read ?? can(resource, "read"),
+    update: overrides.update ?? can(resource, "update"),
+    delete: overrides.delete ?? can(resource, "delete"),
+  };
+}
+
+// ========== Visibilidad de menú (admin.hidden) ==========
+// Solo cosmético — la seguridad real es el access. user llega del /me del panel
+// con role populado (depth 1). Fallback: visible.
+export function hiddenUnless(menuFlag: string) {
+  return ({ user }: { user: any }): boolean => {
+    if (!user) return false;
+    if (user.collection && user.collection !== "admins") return true;
+    const vis = user?.role?.menuVisibility;
+    if (!vis) return false;
+    return vis[menuFlag] === false;
+  };
+}

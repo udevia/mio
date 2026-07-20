@@ -19,10 +19,10 @@ describe('Admins config', () => {
     expect(typeof fp.generateEmailHTML(args)).toBe('string');
   });
 
-  it('admin.hidden depende de menuConfig.showAdmin', () => {
+  it('admin.hidden depende de menuVisibility.showAdmin', () => {
     const hidden = Admins.admin!.hidden as any;
-    expect(hidden({ user: { menuConfig: { showAdmin: false } } })).toBe(true);
-    expect(hidden({ user: { menuConfig: { showAdmin: true } } })).toBe(false);
+    expect(hidden({ user: { collection: 'admins', role: { menuVisibility: { showAdmin: false } } } })).toBe(true);
+    expect(hidden({ user: { collection: 'admins', role: { menuVisibility: { showAdmin: true } } } })).toBe(false);
   });
 
   it('tiene campo name requerido', () => {
@@ -31,18 +31,34 @@ describe('Admins config', () => {
 });
 
 describe('Admins access', () => {
-  const user = { users: { read: true, update: false, create: true, delete: false } };
-  const a = (fn: any, u: any) => fn({ req: { user: u } });
+  const a = async (fn: any, u: any) => fn({ req: { user: u } });
 
-  it('mapea permisos del grupo users', () => {
-    expect(a(Admins.access!.read!, user)).toBe(true);
-    expect(a(Admins.access!.update!, user)).toBe(false);
-    expect(a(Admins.access!.create!, user)).toBe(true);
-    expect(a(Admins.access!.delete!, user)).toBe(false);
+  it('super-admin puede todo', async () => {
+    const sa = { collection: 'admins', role: { isSuperAdmin: true } };
+    expect(await a(Admins.access!.read!, sa)).toBe(true);
+    expect(await a(Admins.access!.update!, sa)).toBe(true);
+    expect(await a(Admins.access!.create!, sa)).toBe(true);
+    expect(await a(Admins.access!.delete!, sa)).toBe(true);
   });
 
-  it('sin usuario => undefined (falsy)', () => {
-    expect(a(Admins.access!.read!, undefined)).toBeFalsy();
+  it('respeta permisos puntuales del recurso admin', async () => {
+    const u = { collection: 'admins', role: { permissions: { admin: { read: true, create: true } } } };
+    expect(await a(Admins.access!.read!, u)).toBe(true);
+    expect(await a(Admins.access!.update!, u)).toBe(false);
+    expect(await a(Admins.access!.create!, u)).toBe(true);
+    expect(await a(Admins.access!.delete!, u)).toBe(false);
+  });
+
+  it('sin usuario => false', async () => {
+    expect(await a(Admins.access!.read!, undefined)).toBeFalsy();
+  });
+
+  it('access.admin: gate de entrada al panel según canAccessAdminPanel', async () => {
+    const adminGate = (Admins.access as any).admin;
+    expect(await a(adminGate, { collection: 'admins', role: { isSuperAdmin: true } })).toBe(true);
+    expect(await a(adminGate, { collection: 'admins', role: { canAccessAdminPanel: true } })).toBe(true);
+    expect(await a(adminGate, { collection: 'admins', role: { canAccessAdminPanel: false } })).toBe(false);
+    expect(await a(adminGate, undefined)).toBe(false);
   });
 });
 
@@ -59,5 +75,23 @@ describe('Admins afterChange', () => {
   it('no envía email en update', async () => {
     await hook({ doc: { email: 'x@y.com', name: 'Ana' }, operation: 'update', req: {} as any });
     expect((payload as any).sendEmail).not.toHaveBeenCalled();
+  });
+});
+
+describe('Admins beforeChange — mustChangePassword (auto-limpieza)', () => {
+  const hook = (Admins.hooks as any).beforeChange[0];
+  it('limpia el flag cuando el usuario cambia SU propia contraseña', () => {
+    const out = hook({ data: { password: 'nueva', mustChangePassword: true }, operation: 'update', req: { user: { id: '1' } }, originalDoc: { id: '1' } });
+    expect(out.mustChangePassword).toBe(false);
+  });
+  it('NO limpia si el cambio lo hace otro admin (reset)', () => {
+    const out = hook({ data: { password: 'nueva', mustChangePassword: true }, operation: 'update', req: { user: { id: '2' } }, originalDoc: { id: '1' } });
+    expect(out.mustChangePassword).toBe(true);
+  });
+  it('no toca el flag si no hay cambio de contraseña, ni en create', () => {
+    const out = hook({ data: { name: 'x' }, operation: 'update', req: { user: { id: '1' } }, originalDoc: { id: '1' } });
+    expect(out.mustChangePassword).toBeUndefined();
+    const out2 = hook({ data: { password: 'p' }, operation: 'create', req: { user: { id: '1' } }, originalDoc: null });
+    expect(out2.mustChangePassword).toBeUndefined();
   });
 });
