@@ -10,112 +10,22 @@ import { resetConversation, getAllUserConversations } from '../services/ai-agent
 
 const router = express.Router();
 
-// Middleware simplificado: Si hay cookie de sesión de Payload, permitir acceso
-// Similar a como funciona en import-products.ts
-const requireAdmin = async (
+// El router se monta en onInit, DESPUÉS del middleware de auth de Payload,
+// así que req.user ya viene poblado con la firma del JWT verificada.
+// (Antes decodificaba el JWT sin verificar la firma → cualquier token falsificado
+// con un id de admin válido pasaba.)
+const requireAdmin = (
   req: express.Request,
   res: express.Response,
   next: express.NextFunction
 ) => {
-  try {
-    let user = null;
-    
-    // Verificar si hay cookie de sesión de Payload (mismo método que import-products)
-    // Payload usa cookies HTTP-only para autenticación en el admin
-    if (req.headers.cookie) {
-      console.log('[Chat Auth] Cookies recibidas:', req.headers.cookie.substring(0, 100) + '...');
-      
-      // Buscar cualquier cookie que contenga 'token' o 'payload'
-      const hasPayloadCookie = req.headers.cookie.includes("payload-token") || 
-                               req.headers.cookie.includes("token") ||
-                               req.headers.cookie.includes("payload");
-      
-      if (hasPayloadCookie) {
-        // Extraer el token JWT de la cookie para obtener el ID real del admin
-        const tokenMatch = req.headers.cookie.match(/payload-token=([^;]+)/);
-        if (tokenMatch) {
-          try {
-            const token = tokenMatch[1];
-            const tokenParts = token.split('.');
-            if (tokenParts.length === 3) {
-              const payloadBase64 = tokenParts[1];
-              const payloadJson = Buffer.from(payloadBase64, 'base64').toString('utf8');
-              const tokenPayload = JSON.parse(payloadJson);
-              
-              if (tokenPayload.id) {
-                // Obtener el admin real desde la base de datos usando el ID del token
-                const admin = await payload.findByID({
-                  collection: 'admins',
-                  id: tokenPayload.id,
-                });
-                
-                if (admin) {
-                  user = admin;
-                  console.log('[Chat Auth] Admin autenticado desde cookie:', (admin as any).email, 'ID:', admin.id);
-                } else {
-                  console.log('[Chat Auth] Admin no encontrado en BD con ID:', tokenPayload.id);
-                }
-              }
-            }
-          } catch (error) {
-            console.error('[Chat Auth] Error al decodificar token de cookie:', error);
-          }
-        }
-        
-        if (!user) {
-          console.log('[Chat Auth] Cookie de sesión encontrada pero no se pudo obtener el admin');
-        }
-      } else {
-        console.log('[Chat Auth] No se encontró cookie de sesión de Payload');
-      }
-    } else {
-      console.log('[Chat Auth] No hay cookies en la petición');
-    }
-    
-    // También intentar desde header Authorization (JWT token)
-    if (!user && req.headers.authorization) {
-      const authHeader = req.headers.authorization;
-      if (authHeader.startsWith('JWT ') || authHeader.startsWith('Bearer ')) {
-        const token = authHeader.replace(/^(JWT |Bearer )/, '').trim();
-        const tokenParts = token.split('.');
-        if (tokenParts.length === 3) {
-          try {
-            const payloadBase64 = tokenParts[1];
-            const payloadJson = Buffer.from(payloadBase64, 'base64').toString('utf8');
-            const tokenPayload = JSON.parse(payloadJson);
-            
-            if (tokenPayload.id) {
-              const admin = await payload.findByID({
-                collection: 'admins',
-                id: tokenPayload.id,
-              });
-              
-              if (admin) {
-                user = admin;
-                console.log('[Chat Auth] Admin autenticado desde JWT:', (admin as any).email);
-              }
-            }
-          } catch (error) {
-            // Ignorar errores
-          }
-        }
-      }
-    }
-    
-    if (!user) {
-      console.log('[Chat Auth] No se encontró sesión autenticada');
-      console.log('[Chat Auth] Cookies:', req.headers.cookie || 'No hay cookies');
-      console.log('[Chat Auth] Authorization header:', req.headers.authorization ? 'Presente' : 'Ausente');
-      return res.status(401).json({ error: 'No autorizado - Debes estar autenticado como administrador' });
-    }
-
-    // Asignar usuario a la request
-    (req as any).user = user;
-    return next();
-  } catch (error: any) {
-    console.error('[Chat Auth Error]:', error);
-    return res.status(500).json({ error: 'Error de autenticación' });
+  const user = (req as any).user;
+  if (!user || user.collection !== 'admins') {
+    return res
+      .status(401)
+      .json({ error: 'No autorizado - Debes estar autenticado como administrador' });
   }
+  return next();
 };
 
 /**

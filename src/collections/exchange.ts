@@ -1,4 +1,5 @@
 import { CollectionConfig, FieldHook } from "payload/types";
+import { crudAccess, publicAccess, hiddenUnless } from "../access";
 
 /* istanbul ignore next -- dead: formatSlug no se engancha a ningún campo de esta colección */
 const formatSlug: FieldHook = async ({ value, data }) => {
@@ -9,15 +10,10 @@ const formatSlug: FieldHook = async ({ value, data }) => {
 const Exchange: CollectionConfig = {
   slug: "exchange",
   labels: { singular: "tasa de cambio", plural: "tasas de cambio" },
-  access: {
-    read: ({ req: { user } }): boolean => true,
-    update: ({ req: { user } }): boolean => user?.exchange?.update,
-    create: ({ req: { user } }): boolean => user?.exchange?.create,
-    delete: ({ req: { user } }): boolean => user?.exchange?.delete,
-  },
+  access: crudAccess("sales", { read: publicAccess }),
   admin: {
     useAsTitle: "name",
-    hidden: ({ user }: { user: any }) => !user?.menuConfig?.showFinance,
+    hidden: hiddenUnless("showFinance"),
   },
   fields: [
     {

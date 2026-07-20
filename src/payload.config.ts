@@ -42,6 +42,7 @@ import Banners from "./collections/Banners";
 import Brands from "./collections/Brands";
 import ReportTemplates from "./collections/ReportTemplates";
 import SellerBackups from "./collections/SellerBackups";
+import Roles from "./collections/Roles";
 import CxC from "./collections/CxC";
 import CxCPayments from "./collections/CxCPayments";
 import { ALLOWED_ORIGINS, CURRENT_BACKEND_URL } from "./config/domains";
@@ -100,7 +101,7 @@ export default buildConfig({
     Suppliers, Purchases, InventoryMovements, InventoryAdjustments, TransformationOrders, CxP,
     PurchasesPayments, Retentions, SupplierAdvances, SupplierCreditNotes, FinancialDocuments,
     PrintTemplates, InternalTransfers, PurchaseOrders, Receptions, InventoryLots, Taxes, Brands,
-    ReportTemplates, Banners, CxC, CxCPayments, SellerBackups
+    ReportTemplates, Banners, CxC, CxCPayments, SellerBackups, Roles
   ],
   globals: [ POSGlobal ],
   typescript: { outputFile: path.resolve(__dirname, "payload-types.ts") },

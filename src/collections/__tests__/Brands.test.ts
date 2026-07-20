@@ -3,19 +3,19 @@ import Brands from '../Brands';
 describe('Brands access', () => {
   const { access } = Brands;
 
-  it('read público', () => {
-    expect(access.read()).toBe(true);
+  it('read público', async () => {
+    expect(await access.read({ req: {} })).toBe(true);
   });
 
-  it('create/update requieren usuario autenticado', () => {
-    expect(access.create({ req: { user: { id: '1' } } })).toBe(true);
-    expect(access.create({ req: { user: null } })).toBe(false);
-    expect(access.update({ req: { user: { id: '1' } } })).toBe(true);
+  it('create/update requieren permiso de catálogo', async () => {
+    expect(await access.create({ req: { user: { collection: 'admins', role: { permissions: { catalog: { create: true } } } } } })).toBe(true);
+    expect(await access.create({ req: { user: null } })).toBe(false);
+    expect(await access.update({ req: { user: { collection: 'admins', role: { permissions: { catalog: { update: true } } } } } })).toBe(true);
   });
 
-  it('delete solo admins', () => {
-    expect(access.delete({ req: { user: { collection: 'admins' } } })).toBe(true);
-    expect(access.delete({ req: { user: { collection: 'users' } } })).toBe(false);
+  it('delete solo con permiso', async () => {
+    expect(await access.delete({ req: { user: { collection: 'admins', role: { isSuperAdmin: true } } } })).toBe(true);
+    expect(await access.delete({ req: { user: { collection: 'users' } } })).toBe(false);
   });
 
   it('name es único y requerido', () => {

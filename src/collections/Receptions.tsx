@@ -2,6 +2,7 @@ import React from 'react';
 import { CollectionConfig } from 'payload/types';
 import ItemsHeader from '../components/ItemsHeader';
 import PrintReceptionButton from '../components/PrintReceptionButton';
+import { crudAccess } from '../access';
 
 const Receptions: CollectionConfig = {
   slug: 'receptions',
@@ -14,6 +15,7 @@ const Receptions: CollectionConfig = {
     group: 'Compras',
     defaultColumns: ['receptionNumber', 'purchaseOrder', 'date', 'status'],
   },
+  access: crudAccess('purchasing'),
   hooks: {
     beforeChange: [
       async ({ data, req, operation, originalDoc }) => {

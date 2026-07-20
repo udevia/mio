@@ -6,11 +6,11 @@ describe('statusOrders', () => {
     expect(statusOrders.fields[0]).toMatchObject({ name: 'name', required: true });
   });
 
-  it('access: read público, resto según permisos del usuario', () => {
+  it('access: read público, resto según permisos del usuario', async () => {
     const { access } = statusOrders;
-    expect(access.read()).toBe(true);
-    expect(access.update({ req: { user: { statusOrders: { update: true } } } })).toBe(true);
-    expect(access.create({ req: { user: { statusOrders: { create: false } } } })).toBe(false);
-    expect(access.delete({ req: { user: {} } })).toBeUndefined();
+    expect(await access.read({ req: {} })).toBe(true);
+    expect(await access.update({ req: { user: { collection: 'admins', role: { permissions: { sales: { update: true } } } } } })).toBe(true);
+    expect(await access.create({ req: { user: { collection: 'admins', role: { permissions: {} } } } })).toBe(false);
+    expect(await access.delete({ req: { user: { collection: 'admins', role: { permissions: {} } } } })).toBe(false);
   });
 });

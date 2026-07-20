@@ -1,4 +1,5 @@
 import { CollectionConfig } from 'payload/types';
+import { crudAccess, publicAccess, hiddenUnless } from '../access';
 
 export type MediaType = {
   filename: string
@@ -22,11 +23,9 @@ export type MediaType = {
 const Media: CollectionConfig = {
   slug: 'media',
   admin: {
-    hidden: ({ user }: { user: any }) => !user?.menuConfig?.showUtils,
+    hidden: hiddenUnless('showUtils'),
   },
-  access: {
-    read: (): boolean => true, // Everyone can read Media
-  },
+  access: crudAccess('media', { read: publicAccess }),
   upload: {
     adminThumbnail: 'card',
     imageSizes: [

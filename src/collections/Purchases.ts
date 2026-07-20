@@ -2,6 +2,7 @@ import { CollectionConfig } from 'payload/types';
 import payload from 'payload';
 import PrintPurchaseButton from '../components/PrintPurchaseButton';
 import PriceUtilitySync from '../components/PriceUtilitySync';
+import { crudAccess, hiddenUnless } from '../access';
 
 // Helper para actualizar SOLO un campo en MongoDB sin tocar 'quantity'
 // Evita la race condition donde payload.update() hace $set del documento completo
@@ -32,14 +33,9 @@ const Purchases: CollectionConfig = {
     useAsTitle: 'invoiceNumber',
     defaultColumns: ['invoiceNumber', 'supplier', 'date', 'totalAmount', 'status'],
     group: 'Compras',
-    hidden: ({ user }: { user: any }) => user?.menuConfig?.showPurchasing === false,
+    hidden: hiddenUnless('showPurchasing'),
   },
-  access: {
-    read: ({ req: { user } }) => Boolean(user),
-    create: ({ req: { user } }) => Boolean(user),
-    update: ({ req: { user } }) => Boolean(user),
-    delete: ({ req: { user } }) => user?.collection === 'admins',
-  },
+  access: crudAccess('purchasing'),
   hooks: {
     beforeChange: [
       async ({ data, req, originalDoc }) => {
@@ -356,8 +352,8 @@ const Purchases: CollectionConfig = {
                   data: {
                     product: comp.product,
                     type: comp.type,
-                    warehouse: comp.warehouse,
-                    concept: comp.concept,
+                    warehouse: comp.warehouse as any,
+                    concept: comp.concept as any,
                     quantity: comp.quantity,
                     lotNumber: comp.lotNumber,
                     user: req.user ? { relationTo: req.user.collection || 'users', value: req.user.id } : null,

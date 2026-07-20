@@ -8,15 +8,15 @@ describe('exchange', () => {
     );
   });
 
-  it('access: read público, escritura por permisos', () => {
+  it('access: read público, escritura por permisos', async () => {
     const { access } = Exchange;
-    expect(access.read({ req: { user: null } })).toBe(true);
-    expect(access.update({ req: { user: { exchange: { update: true } } } })).toBe(true);
-    expect(access.create({ req: { user: {} } })).toBeUndefined();
+    expect(await access.read({ req: { user: null } })).toBe(true);
+    expect(await access.update({ req: { user: { collection: 'admins', role: { permissions: { sales: { update: true } } } } } })).toBe(true);
+    expect(await access.create({ req: { user: { collection: 'admins', role: { permissions: {} } } } })).toBe(false);
   });
 
   it('admin.hidden oculta si no hay permiso de finanzas', () => {
-    expect(Exchange.admin.hidden({ user: { menuConfig: { showFinance: false } } })).toBe(true);
-    expect(Exchange.admin.hidden({ user: { menuConfig: { showFinance: true } } })).toBe(false);
+    expect(Exchange.admin.hidden({ user: { collection: 'admins', role: { menuVisibility: { showFinance: false } } } })).toBe(true);
+    expect(Exchange.admin.hidden({ user: { collection: 'admins', role: { menuVisibility: { showFinance: true } } } })).toBe(false);
   });
 });

@@ -133,7 +133,7 @@ async function syncProductsFromA2(): Promise<SyncResult> {
               quantity: Math.abs(delta),
               referenceDocument: 'Sincronización A2 Softway',
               notes: `Ajuste automático por sincronización externa (A2). Stock anterior ecommerce: ${currentStock}, Stock A2: ${newStock}`,
-            }
+            } as any
           });
           console.log(`[Sync A2] Kardex: Registrado ajuste de ${delta} para producto ${a2Product.codigo}`);
         }

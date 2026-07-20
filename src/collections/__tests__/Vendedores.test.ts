@@ -30,31 +30,32 @@ describe('Vendedores config y validate dni', () => {
 
   it('hidden depende de showAdmin', () => {
     const hidden = Vendedores.admin!.hidden as any;
-    expect(hidden({ user: {} })).toBe(true);
-    expect(hidden({ user: { menuConfig: { showAdmin: true } } })).toBe(false);
+    expect(hidden({ user: { collection: 'vendedores' } })).toBe(true);
+    expect(hidden({ user: { collection: 'admins', role: { menuVisibility: { showAdmin: true } } } })).toBe(false);
   });
 });
 
 describe('Vendedores access', () => {
-  const a = (fn: any, user: any) => fn({ req: { user } });
+  const a = async (fn: any, user: any) => fn({ req: { user } });
+  const SA = { collection: 'admins', role: { isSuperAdmin: true } };
 
-  it('read público (sin user) => true', () => {
-    expect(a(Vendedores.access!.read!, undefined)).toBe(true);
+  it('read público (sin user) => true', async () => {
+    expect(await a(Vendedores.access!.read!, undefined)).toBe(true);
   });
-  it('admin lee si users.read no es false', () => {
-    expect(a(Vendedores.access!.read!, { collection: 'admins', users: { read: false } })).toBe(false);
-    expect(a(Vendedores.access!.read!, { collection: 'admins', users: {} })).toBe(true);
+  it('read es público también para cualquier colección', async () => {
+    expect(await a(Vendedores.access!.read!, { collection: 'admins' })).toBe(true);
+    expect(await a(Vendedores.access!.read!, { collection: 'users' })).toBe(true);
   });
-  it('update: sin user false, vendedor su perfil true, admin según permiso', () => {
-    expect(a(Vendedores.access!.update!, undefined)).toBe(false);
-    expect(a(Vendedores.access!.update!, { collection: 'vendedores' })).toBe(true);
-    expect(a(Vendedores.access!.update!, { collection: 'admins', users: { update: false } })).toBe(false);
+  it('update: sin user false, vendedor su perfil true, admin sin permiso false', async () => {
+    expect(await a(Vendedores.access!.update!, undefined)).toBe(false);
+    expect(await a(Vendedores.access!.update!, { collection: 'vendedores' })).toBe(true);
+    expect(await a(Vendedores.access!.update!, { collection: 'admins', role: { permissions: {} } })).toBe(false);
   });
-  it('create/delete solo admins', () => {
-    expect(a(Vendedores.access!.create!, undefined)).toBe(false);
-    expect(a(Vendedores.access!.create!, { collection: 'vendedores' })).toBe(false);
-    expect(a(Vendedores.access!.create!, { collection: 'admins', users: {} })).toBe(true);
-    expect(a(Vendedores.access!.delete!, { collection: 'admins', users: {} })).toBe(true);
+  it('create/delete solo admins', async () => {
+    expect(await a(Vendedores.access!.create!, undefined)).toBe(false);
+    expect(await a(Vendedores.access!.create!, { collection: 'vendedores' })).toBe(false);
+    expect(await a(Vendedores.access!.create!, SA)).toBe(true);
+    expect(await a(Vendedores.access!.delete!, SA)).toBe(true);
   });
 });
 

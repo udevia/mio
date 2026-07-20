@@ -1,14 +1,10 @@
 import { CollectionConfig, FieldHook } from "payload/types";
+import { crudAccess, publicAccess } from "../access";
 
 const statusOrders: CollectionConfig = {
   slug: "status-orders",
   labels: { singular: "Estado de orden", plural: "Estados de ordenes" },
-  access: {
-    read: (): boolean => true, // Everyone can read Media
-    update: ({ req: { user } }): boolean => user?.statusOrders?.update,
-    create: ({ req: { user } }): boolean => user?.statusOrders?.create,
-    delete: ({ req: { user } }): boolean => user?.statusOrders?.delete,
-  },
+  access: crudAccess("sales", { read: publicAccess }),
   admin: {
     useAsTitle: "name",
   },

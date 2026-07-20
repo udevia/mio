@@ -1,5 +1,6 @@
 import { CollectionConfig } from 'payload/types';
 import path from 'path';
+import { anyOf, isSupervisor, publicAccess, can, hiddenUnless } from '../access';
 
 const FinancialDocuments: CollectionConfig = {
   slug: 'financial-docs',
@@ -11,23 +12,14 @@ const FinancialDocuments: CollectionConfig = {
     useAsTitle: 'filename',
     group: 'Finanzas',
     description: 'Bóveda de documentos sensibles (Facturas, Pagos, Retenciones). Acceso restringido.',
-    hidden: ({ user }: { user: any }) => !user?.menuConfig?.showFinance,
+    hidden: hiddenUnless('showFinance'),
   },
   access: {
-    // Solo Admins y Supervisores pueden ver o gestionar documentos financieros
-    read: ({ req: { user } }) => {
-      if (!user) return false;
-      return user.collection === 'admins' || user.collection === 'supervisores';
-    },
-    create: () => true, // Habilitado para que clientes invitados puedan subir comprobantes en Checkout
-    update: ({ req: { user } }) => {
-      if (!user) return false;
-      return user.collection === 'admins' || user.collection === 'supervisores';
-    },
-    delete: ({ req: { user } }) => {
-      if (!user) return false;
-      return user.collection === 'admins';
-    },
+    // Admins con permiso de finanzas + supervisores pueden ver/gestionar
+    read: anyOf(isSupervisor, can('finance', 'read')),
+    create: publicAccess, // clientes invitados suben comprobantes en Checkout
+    update: anyOf(isSupervisor, can('finance', 'update')),
+    delete: can('finance', 'delete'),
   },
   upload: {
     staticDir: path.resolve(__dirname, '../../media/financial'),
