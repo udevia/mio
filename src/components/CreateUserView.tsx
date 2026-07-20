@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { DefaultTemplate } from "payload/components/templates";
 
 const box: React.CSSProperties = { background: "#fff", color: "#1f2937", border: "1px solid #e5e5e5", borderRadius: 8, padding: 20, maxWidth: 560, marginBottom: 20 };
 const input: React.CSSProperties = { width: "100%", padding: 10, border: "1px solid #ccc", borderRadius: 6, marginTop: 4, boxSizing: "border-box" };
@@ -63,7 +64,8 @@ const CreateUserView: React.FC = () => {
   };
 
   return (
-    <div style={{ padding: 32, fontFamily: "sans-serif", color: "#1f2937", background: "#f7f7f8", minHeight: "100vh" }}>
+    <DefaultTemplate>
+    <div style={{ padding: 32, fontFamily: "sans-serif", color: "#1f2937", background: "#f7f7f8" }}>
       <h1 style={{ marginTop: 0 }}>👤 Gestión de usuarios (backoffice)</h1>
       {error && <div style={{ ...box, borderColor: "#e03131", color: "#e03131", maxWidth: 560 }}>{error}</div>}
 
@@ -96,6 +98,7 @@ const CreateUserView: React.FC = () => {
         {resetResult && <TempPasswordBox email={resetResult.email} pw={resetResult.pw} />}
       </div>
     </div>
+    </DefaultTemplate>
   );
 };
 
