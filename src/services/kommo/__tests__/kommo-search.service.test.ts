@@ -16,7 +16,7 @@ describe('searchProductsForKommo', () => {
 
     expect(spy).toHaveBeenCalledWith(
       expect.objectContaining({
-        collection: 'products',
+        collection: 'productos',
         limit: 20,
         where: {
           and: [{ name: { contains: 'coca' } }, { _status: { equals: 'published' } }],

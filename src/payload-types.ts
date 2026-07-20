@@ -46,6 +46,12 @@ export interface Config {
     brands: Brand;
     'report-templates': ReportTemplate;
     banners: Banner;
+    cxc: Cxc;
+    'cxc-payments': CxcPayment;
+    'seller-backups': SellerBackup;
+    roles: Role;
+    'audit-logs': AuditLog;
+    'request-logs': RequestLog;
   };
   globals: {
     pos: Po;
@@ -54,77 +60,12 @@ export interface Config {
 export interface User {
   id: string;
   dni: string;
+  dniType?: 'V' | 'J' | 'E' | 'G';
   name: string;
   emailVerified?: boolean;
   verificationToken?: string;
   phone: string;
   isTaxWithholdingAgent?: boolean;
-  products?: {
-    create?: boolean;
-    read?: boolean;
-    update?: boolean;
-    delete?: boolean;
-  };
-  pages?: {
-    create?: boolean;
-    read?: boolean;
-    update?: boolean;
-    delete?: boolean;
-  };
-  categories?: {
-    create?: boolean;
-    read?: boolean;
-    update?: boolean;
-    delete?: boolean;
-  };
-  orders?: {
-    create?: boolean;
-    read?: boolean;
-    update?: boolean;
-    delete?: boolean;
-  };
-  tags?: {
-    create?: boolean;
-    read?: boolean;
-    update?: boolean;
-    delete?: boolean;
-  };
-  users?: {
-    create?: boolean;
-    read?: boolean;
-    update?: boolean;
-    delete?: boolean;
-  };
-  addresses?: {
-    create?: boolean;
-    read?: boolean;
-    update?: boolean;
-    delete?: boolean;
-  };
-  payments?: {
-    create?: boolean;
-    read?: boolean;
-    update?: boolean;
-    delete?: boolean;
-  };
-  statusOrders?: {
-    create?: boolean;
-    read?: boolean;
-    update?: boolean;
-    delete?: boolean;
-  };
-  exchange?: {
-    create?: boolean;
-    read?: boolean;
-    update?: boolean;
-    delete?: boolean;
-  };
-  invoices?: {
-    create?: boolean;
-    read?: boolean;
-    update?: boolean;
-    delete?: boolean;
-  };
   cart?:
     | {
         [k: string]: unknown;
@@ -135,6 +76,80 @@ export interface User {
     | boolean
     | null;
   cartUpdatedAt?: string;
+  gps_location?: {
+    lat?: number;
+    lng?: number;
+  };
+  document_images?: {
+    image: string | Media;
+    id?: string;
+  }[];
+  createdBy?:
+    | {
+        value: string | Vendedore;
+        relationTo: 'vendedores';
+      }
+    | {
+        value: string | User;
+        relationTo: 'users';
+      };
+  updatedAt: string;
+  createdAt: string;
+  enableAPIKey?: boolean;
+  apiKey?: string;
+  apiKeyIndex?: string;
+  email: string;
+  resetPasswordToken?: string;
+  resetPasswordExpiration?: string;
+  salt?: string;
+  hash?: string;
+  loginAttempts?: number;
+  lockUntil?: string;
+  password?: string;
+}
+export interface Media {
+  id: string;
+  alt: string;
+  updatedAt: string;
+  createdAt: string;
+  url?: string;
+  filename?: string;
+  mimeType?: string;
+  filesize?: number;
+  width?: number;
+  height?: number;
+  sizes?: {
+    card?: {
+      url?: string;
+      width?: number;
+      height?: number;
+      mimeType?: string;
+      filesize?: number;
+      filename?: string;
+    };
+    feature?: {
+      url?: string;
+      width?: number;
+      height?: number;
+      mimeType?: string;
+      filesize?: number;
+      filename?: string;
+    };
+  };
+}
+export interface Vendedore {
+  id: string;
+  dni: string;
+  name: string;
+  phone?: string;
+  codigo: string;
+  allowCreditSales?: boolean;
+  orders?: {
+    create?: boolean;
+    read?: boolean;
+    update?: boolean;
+    delete?: boolean;
+  };
   updatedAt: string;
   createdAt: string;
   enableAPIKey?: boolean;
@@ -224,6 +239,7 @@ export interface Producto {
   id: string;
   title: string;
   featured?: boolean;
+  availableForApp?: boolean;
   isCombo?: boolean;
   comboProducts?: {
     product: string | Producto;
@@ -295,36 +311,6 @@ export interface Brand {
   logo?: string | Media;
   updatedAt: string;
   createdAt: string;
-}
-export interface Media {
-  id: string;
-  alt: string;
-  updatedAt: string;
-  createdAt: string;
-  url?: string;
-  filename?: string;
-  mimeType?: string;
-  filesize?: number;
-  width?: number;
-  height?: number;
-  sizes?: {
-    card?: {
-      url?: string;
-      width?: number;
-      height?: number;
-      mimeType?: string;
-      filesize?: number;
-      filename?: string;
-    };
-    feature?: {
-      url?: string;
-      width?: number;
-      height?: number;
-      mimeType?: string;
-      filesize?: number;
-      filename?: string;
-    };
-  };
 }
 export interface Tax {
   id: string;
@@ -415,9 +401,6 @@ export interface Ordene {
         relationTo: 'users';
       };
   vendedorCodigo?: string;
-  esPreventa?: boolean;
-  stockAplicado?: boolean;
-  idempotencyKey?: string;
   guestInfo?: {
     name?: string;
     email?: string;
@@ -426,6 +409,7 @@ export interface Ordene {
   tracker?: string | User;
   address?: string | Address;
   paymentGateway?: string | PaymentsGateway;
+  isCredit?: boolean;
   bankInfo?: {
     transaction?: string;
     transmitter?: string;
@@ -452,7 +436,7 @@ export interface Ordene {
   exchangeRate?: number;
   specialExchangeRate?: number;
   isSpecialExchangeUsed?: boolean;
-  invoice: string | Invoice;
+  invoice?: string | Invoice;
   status?: string | StatusOrder;
   products: {
     quantity?: string;
@@ -463,32 +447,6 @@ export interface Ordene {
   }[];
   updatedAt: string;
   createdAt: string;
-}
-export interface Vendedore {
-  id: string;
-  dni: string;
-  name: string;
-  phone?: string;
-  codigo: string;
-  orders?: {
-    create?: boolean;
-    read?: boolean;
-    update?: boolean;
-    delete?: boolean;
-  };
-  updatedAt: string;
-  createdAt: string;
-  enableAPIKey?: boolean;
-  apiKey?: string;
-  apiKeyIndex?: string;
-  email: string;
-  resetPasswordToken?: string;
-  resetPasswordExpiration?: string;
-  salt?: string;
-  hash?: string;
-  loginAttempts?: number;
-  lockUntil?: string;
-  password?: string;
 }
 export interface Address {
   id: string;
@@ -557,81 +515,7 @@ export interface Invoice {
 export interface Admin {
   id: string;
   name: string;
-  menuConfig?: {
-    showInventory?: boolean;
-    showSales?: boolean;
-    showPurchasing?: boolean;
-    showFinance?: boolean;
-    showAI?: boolean;
-    showUtils?: boolean;
-    showAdmin?: boolean;
-  };
-  products?: {
-    create?: boolean;
-    read?: boolean;
-    update?: boolean;
-    delete?: boolean;
-  };
-  pages?: {
-    create?: boolean;
-    read?: boolean;
-    update?: boolean;
-    delete?: boolean;
-  };
-  categories?: {
-    create?: boolean;
-    read?: boolean;
-    update?: boolean;
-    delete?: boolean;
-  };
-  orders?: {
-    create?: boolean;
-    read?: boolean;
-    update?: boolean;
-    delete?: boolean;
-  };
-  tags?: {
-    create?: boolean;
-    read?: boolean;
-    update?: boolean;
-    delete?: boolean;
-  };
-  users?: {
-    create?: boolean;
-    read?: boolean;
-    update?: boolean;
-    delete?: boolean;
-  };
-  addresses?: {
-    create?: boolean;
-    read?: boolean;
-    update?: boolean;
-    delete?: boolean;
-  };
-  payments?: {
-    create?: boolean;
-    read?: boolean;
-    update?: boolean;
-    delete?: boolean;
-  };
-  statusOrders?: {
-    create?: boolean;
-    read?: boolean;
-    update?: boolean;
-    delete?: boolean;
-  };
-  exchange?: {
-    create?: boolean;
-    read?: boolean;
-    update?: boolean;
-    delete?: boolean;
-  };
-  invoices?: {
-    create?: boolean;
-    read?: boolean;
-    update?: boolean;
-    delete?: boolean;
-  };
+  role: string | Role;
   updatedAt: string;
   createdAt: string;
   enableAPIKey?: boolean;
@@ -645,6 +529,86 @@ export interface Admin {
   loginAttempts?: number;
   lockUntil?: string;
   password?: string;
+}
+export interface Role {
+  id: string;
+  name: string;
+  description?: string;
+  isSuperAdmin?: boolean;
+  canAccessAdminPanel?: boolean;
+  menuVisibility?: {
+    showInventory?: boolean;
+    showSales?: boolean;
+    showPurchasing?: boolean;
+    showFinance?: boolean;
+    showAI?: boolean;
+    showUtils?: boolean;
+    showAdmin?: boolean;
+  };
+  permissions?: {
+    catalog?: {
+      create?: boolean;
+      read?: boolean;
+      update?: boolean;
+      delete?: boolean;
+    };
+    sales?: {
+      create?: boolean;
+      read?: boolean;
+      update?: boolean;
+      delete?: boolean;
+    };
+    inventory?: {
+      create?: boolean;
+      read?: boolean;
+      update?: boolean;
+      delete?: boolean;
+    };
+    purchasing?: {
+      create?: boolean;
+      read?: boolean;
+      update?: boolean;
+      delete?: boolean;
+    };
+    finance?: {
+      create?: boolean;
+      read?: boolean;
+      update?: boolean;
+      delete?: boolean;
+    };
+    customers?: {
+      create?: boolean;
+      read?: boolean;
+      update?: boolean;
+      delete?: boolean;
+    };
+    admin?: {
+      create?: boolean;
+      read?: boolean;
+      update?: boolean;
+      delete?: boolean;
+    };
+    media?: {
+      create?: boolean;
+      read?: boolean;
+      update?: boolean;
+      delete?: boolean;
+    };
+    reports?: {
+      create?: boolean;
+      read?: boolean;
+      update?: boolean;
+      delete?: boolean;
+    };
+    tools?: {
+      create?: boolean;
+      read?: boolean;
+      update?: boolean;
+      delete?: boolean;
+    };
+  };
+  updatedAt: string;
+  createdAt: string;
 }
 export interface Supervisore {
   id: string;
@@ -1214,6 +1178,109 @@ export interface ReportTemplate {
   cssContent?: string;
   testId?: string;
   isActive?: boolean;
+  updatedAt: string;
+  createdAt: string;
+}
+export interface Cxc {
+  id: string;
+  order: string | Ordene;
+  customer: string | User;
+  vendedor?: string | Vendedore;
+  totalAmount: number;
+  totalAmountUsd?: number;
+  pendingBalance: number;
+  pendingBalanceUsd?: number;
+  status: 'open' | 'partial' | 'paid' | 'cancelled';
+  expirationDate: string;
+  updatedAt: string;
+  createdAt: string;
+}
+export interface CxcPayment {
+  id: string;
+  cxc: string | Cxc;
+  type: 'bank' | 'cash';
+  amount: number;
+  currency: 'VES' | 'USD';
+  exchangeRate: number;
+  bank?: string;
+  transmitter?: string;
+  reference?: string;
+  paymentGateway?: string | PaymentsGateway;
+  receipt?: string | FinancialDoc;
+  date: string;
+  updatedAt: string;
+  createdAt: string;
+}
+export interface SellerBackup {
+  id: string;
+  vendedor: string | Vendedore;
+  customersData?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  ordersData?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  updatedAt: string;
+  createdAt: string;
+}
+export interface AuditLog {
+  id: string;
+  timestamp: string;
+  summary?: string;
+  collectionSlug: string;
+  docId?: string;
+  operation: 'create' | 'update' | 'delete';
+  actorLabel?: string;
+  actorId?: string;
+  actorCollection?: string;
+  source?: 'admin_panel' | 'api' | 'custom_route' | 'a2_sync' | 'raw_mongo' | 'system';
+  changes?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  docSnapshot?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  updatedAt: string;
+  createdAt: string;
+}
+export interface RequestLog {
+  id: string;
+  timestamp: string;
+  method?: string;
+  path?: string;
+  statusCode?: number;
+  durationMs?: number;
+  actorLabel?: string;
+  actorId?: string;
+  actorCollection?: string;
+  source?: string;
+  ip?: string;
+  userAgent?: string;
+  contentLength?: number;
   updatedAt: string;
   createdAt: string;
 }

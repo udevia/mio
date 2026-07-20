@@ -2,6 +2,7 @@ import { CollectionAfterChangeHook, CollectionBeforeChangeHook, CollectionConfig
 import { NewUser } from "../graphics/emails/new-user";
 import payload from "payload";
 import { ForgotPassword } from "../graphics/emails/forgot";
+import { crudAccess, publicAccess, anyOf, isVendedor, can, hiddenUnless } from "../access";
 
 const beforeChangeHook: CollectionBeforeChangeHook = async ({
   data,
@@ -51,43 +52,13 @@ const Vendedores: CollectionConfig = {
   },
   admin: {
     useAsTitle: "email",
-    hidden: ({ user }: { user: any }) => !user?.menuConfig?.showAdmin,
+    hidden: hiddenUnless("showAdmin"),
   },
-  access: {
-    read: ({ req: { user } }): boolean => {
-      // Permitir lectura pública de la lista de vendedores para el checkout
-      // Admins pueden leer todos los vendedores
-      if (user && user.collection === 'admins') {
-        return user?.users?.read !== false; // Permitir si no está explícitamente deshabilitado
-      }
-      // Permitir lectura pública para que el checkout pueda mostrar la lista
-      return true;
-    },
-    update: ({ req: { user } }): boolean => {
-      // Si no hay usuario, denegar acceso
-      if (!user) return false;
-      // Admins pueden actualizar, vendedores solo su propio perfil
-      if (user.collection === 'admins') {
-        return user?.users?.update !== false; // Permitir si no está explícitamente deshabilitado
-      }
-      if (user.collection === 'vendedores') {
-        return true; // Pueden actualizar su propio perfil
-      }
-      return false;
-    },
-    create: ({ req: { user } }): boolean => {
-      // Si no hay usuario, denegar acceso
-      if (!user) return false;
-      // Solo admins pueden crear vendedores
-      return user.collection === 'admins' && (user?.users?.create !== false);
-    },
-    delete: ({ req: { user } }): boolean => {
-      // Si no hay usuario, denegar acceso
-      if (!user) return false;
-      // Solo admins pueden eliminar vendedores
-      return user.collection === 'admins' && (user?.users?.delete !== false);
-    },
-  },
+  // read público (el checkout muestra la lista); vendedor puede editar su propio perfil
+  access: crudAccess("admin", {
+    read: publicAccess,
+    update: anyOf(isVendedor, can("admin", "update")),
+  }),
   hooks: {
     beforeChange: [beforeChangeHook],
     afterChange: [afterChangeHook],

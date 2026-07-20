@@ -1,4 +1,5 @@
 import { CollectionConfig } from 'payload/types';
+import { crudAccess } from '../access';
 
 const SupplierCreditNotes: CollectionConfig = {
   slug: 'notas-credito-proveedores',
@@ -11,6 +12,7 @@ const SupplierCreditNotes: CollectionConfig = {
     defaultColumns: ['supplier', 'amount', 'type', 'date', 'cxp'],
     group: 'Finanzas',
   },
+  access: crudAccess('finance'),
   hooks: {
     afterChange: [
       async ({ doc, operation, req }) => {

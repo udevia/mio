@@ -3,21 +3,22 @@ import { makeMockPayload, makeReq, getHook } from '../../__tests__/helpers';
 
 describe('PurchaseOrders access', () => {
   const a = PurchaseOrders.access as any;
-  it('read/create/update requieren usuario', () => {
-    expect(a.read({ req: { user: { id: 'u' } } })).toBe(true);
-    expect(a.read({ req: { user: null } })).toBe(false);
-    expect(a.create({ req: { user: { id: 'u' } } })).toBe(true);
-    expect(a.update({ req: { user: null } })).toBe(false);
+  const SA = { collection: 'admins', role: { isSuperAdmin: true } };
+  it('read/create/update requieren permiso', async () => {
+    expect(await a.read({ req: { user: SA } })).toBe(true);
+    expect(await a.read({ req: { user: null } })).toBe(false);
+    expect(await a.create({ req: { user: SA } })).toBe(true);
+    expect(await a.update({ req: { user: null } })).toBe(false);
   });
-  it('delete solo admins', () => {
-    expect(a.delete({ req: { user: { collection: 'admins' } } })).toBe(true);
-    expect(a.delete({ req: { user: { collection: 'users' } } })).toBe(false);
-    expect(a.delete({ req: { user: null } })).toBeFalsy();
+  it('delete solo admins', async () => {
+    expect(await a.delete({ req: { user: SA } })).toBe(true);
+    expect(await a.delete({ req: { user: { collection: 'users' } } })).toBe(false);
+    expect(await a.delete({ req: { user: null } })).toBeFalsy();
   });
-  it('admin.hidden segun menuConfig', () => {
+  it('admin.hidden segun menuVisibility', () => {
     const h = (PurchaseOrders.admin as any).hidden;
-    expect(h({ user: { menuConfig: { showPurchasing: false } } })).toBe(true);
-    expect(h({ user: { menuConfig: { showPurchasing: true } } })).toBe(false);
+    expect(h({ user: { collection: 'admins', role: { menuVisibility: { showPurchasing: false } } } })).toBe(true);
+    expect(h({ user: { collection: 'admins', role: { menuVisibility: { showPurchasing: true } } } })).toBe(false);
   });
 });
 

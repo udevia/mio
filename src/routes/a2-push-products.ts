@@ -3,24 +3,22 @@ import payload from "payload";
 
 const router = express.Router();
 
-// API Key para autenticación (configurar en .env)
-const A2_API_KEY = process.env.A2_API_KEY || "cambiar-por-una-clave-segura";
+// API Key para autenticación (configurar en .env como A2_API_KEY)
+const A2_API_KEY = process.env.A2_API_KEY;
 
 /**
  * Middleware de autenticación con API Key
  */
 function authenticateA2(req: Request, res: Response, next: express.NextFunction) {
   const apiKey = req.headers["x-a2-api-key"];
-  
-  // PRUEBA DE ORO: Acepta una clave fija temporalmente
-  const MI_LLAVE_PRUEBA = "12345"; 
 
-  if (!apiKey || apiKey !== MI_LLAVE_PRUEBA) {
-    console.log("Recibí en Header:", apiKey); // Esto saldrá en la consola de Node
-    return res.status(401).json({
-      error: "No autorizado",
-      recibido: apiKey // Esto te dirá qué está llegando a Delphi
-    });
+  if (!A2_API_KEY) {
+    console.error("[A2] A2_API_KEY no configurada en el entorno; rechazando request.");
+    return res.status(503).json({ error: "Integración A2 no configurada" });
+  }
+
+  if (!apiKey || apiKey !== A2_API_KEY) {
+    return res.status(401).json({ error: "No autorizado" });
   }
   next();
 }

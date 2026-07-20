@@ -8,11 +8,12 @@ const collectionsMock = () => ({
 
 describe('Purchases access', () => {
   const a = Purchases.access as any;
-  it('read/create/update requieren usuario; delete solo admins', () => {
-    expect(a.read({ req: { user: { id: 'u' } } })).toBe(true);
-    expect(a.read({ req: { user: null } })).toBe(false);
-    expect(a.delete({ req: { user: { collection: 'admins' } } })).toBe(true);
-    expect(a.delete({ req: { user: { collection: 'users' } } })).toBe(false);
+  const SA = { collection: 'admins', role: { isSuperAdmin: true } };
+  it('read/create/update requieren permiso; delete solo admins', async () => {
+    expect(await a.read({ req: { user: SA } })).toBe(true);
+    expect(await a.read({ req: { user: null } })).toBe(false);
+    expect(await a.delete({ req: { user: SA } })).toBe(true);
+    expect(await a.delete({ req: { user: { collection: 'users' } } })).toBe(false);
   });
 });
 

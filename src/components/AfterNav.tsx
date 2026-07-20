@@ -5,9 +5,11 @@ import { useAuth } from "payload/components/utilities";
 const AfterNav: React.FC = () => {
   const { user }: any = useAuth();
   
-  const showPurchasing = user?.menuConfig?.showPurchasing !== false;
-  const showInventory = user?.menuConfig?.showInventory !== false;
-  const showUtils = user?.menuConfig?.showUtils !== false;
+  const menu = user?.role?.menuVisibility;
+  const showPurchasing = menu?.showPurchasing !== false;
+  const showInventory = menu?.showInventory !== false;
+  const showUtils = menu?.showUtils !== false;
+  const isSuperAdmin = user?.role?.isSuperAdmin === true;
 
   return (
     <div className="after-nav">
@@ -152,6 +154,18 @@ const AfterNav: React.FC = () => {
             <span className="nav__link-indicator" />
             <span className="nav__link-label">📦 Despacho (Picking)</span>
           </NavLink>
+
+          {isSuperAdmin && (
+            <NavLink
+              to="/admin/server-logs"
+              activeClassName="active"
+              className="nav__link"
+              style={{ textDecoration: "none", color: '#7048e8', fontWeight: 'bold' }}
+            >
+              <span className="nav__link-indicator" />
+              <span className="nav__link-label">📈 Monitor del servidor</span>
+            </NavLink>
+          )}
         </nav>
       </div>
     </div>

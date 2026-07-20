@@ -1,4 +1,5 @@
 import { CollectionConfig } from 'payload/types';
+import { crudAccess, hiddenUnless } from '../access';
 
 const CxP: CollectionConfig = {
   slug: 'cxp',
@@ -10,14 +11,9 @@ const CxP: CollectionConfig = {
     useAsTitle: 'purchase',
     defaultColumns: ['purchase', 'supplier', 'totalAmount', 'pendingBalance', 'status'],
     group: 'Finanzas',
-    hidden: ({ user }: { user: any }) => !user?.menuConfig?.showFinance,
+    hidden: hiddenUnless('showFinance'),
   },
-  access: {
-    read: ({ req: { user } }) => Boolean(user),
-    create: ({ req: { user } }) => Boolean(user),
-    update: ({ req: { user } }) => Boolean(user),
-    delete: ({ req: { user } }) => user?.collection === 'admins',
-  },
+  access: crudAccess('finance'),
   fields: [
     {
       name: 'purchase',

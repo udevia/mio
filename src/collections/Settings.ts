@@ -1,4 +1,5 @@
 import { CollectionConfig } from "payload/types";
+import { crudAccess, publicAccess, hiddenUnless } from "../access";
 
 const Settings: CollectionConfig = {
   slug: "settings",
@@ -9,29 +10,10 @@ const Settings: CollectionConfig = {
   admin: {
     useAsTitle: "name",
     description: "Configuración general de la tienda",
-    hidden: ({ user }: { user: any }) => !user?.menuConfig?.showAdmin,
+    hidden: hiddenUnless("showAdmin"),
   },
-  access: {
-    read: (): boolean => {
-      // Permitir lectura pública de configuraciones (necesario para el frontend)
-      return true;
-    },
-    update: ({ req: { user } }): boolean => {
-      // Solo admins pueden actualizar configuraciones
-      if (!user) return false;
-      return user?.collection === 'admins';
-    },
-    create: ({ req: { user } }): boolean => {
-      // Solo admins pueden crear configuraciones
-      if (!user) return false;
-      return user?.collection === 'admins';
-    },
-    delete: ({ req: { user } }): boolean => {
-      // Solo admins pueden eliminar configuraciones
-      if (!user) return false;
-      return user?.collection === 'admins';
-    },
-  },
+  // read público: el frontend necesita leer la configuración de la tienda
+  access: crudAccess("admin", { read: publicAccess }),
   fields: [
     {
       name: "name",
