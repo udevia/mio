@@ -1,10 +1,17 @@
 name: CI Backend (typecheck · lint · tests)
 
 on:
-  push:
-    branches: [main, quality, 'tests/**', 'feat/**', 'validaciones-**']
+  # En ramas de trabajo, CI corre SOLO vía pull_request (una vez por actualización
+  # del PR), no en cada push suelto. En protegidas, corre al integrar.
   pull_request:
+  push:
+    branches: [main, quality]
   workflow_dispatch:
+
+# Cancela runs en curso de la misma rama/PR cuando llega un push nuevo → no se apilan.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   ci:
