@@ -1,5 +1,6 @@
 import { CollectionConfig } from 'payload/types';
 import InventoryTransformer from '../components/InventoryTransformer';
+import { crudAccess } from '../access';
 
 const TransformationOrders: CollectionConfig = {
   slug: 'transformation-orders',
@@ -17,12 +18,7 @@ const TransformationOrders: CollectionConfig = {
       }
     }
   },
-  access: {
-    read: ({ req: { user } }) => Boolean(user),
-    create: ({ req: { user } }) => Boolean(user),
-    update: ({ req: { user } }) => Boolean(user),
-    delete: ({ req: { user } }) => user?.collection === 'admins',
-  },
+  access: crudAccess('inventory'),
   hooks: {
     beforeChange: [
       ({ data, originalDoc, req, operation }) => {

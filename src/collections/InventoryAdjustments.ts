@@ -1,5 +1,6 @@
 import { CollectionConfig } from 'payload/types';
 import PrintAdjustmentButton from '../components/PrintAdjustmentButton';
+import { crudAccess, hiddenUnless } from '../access';
 
 const round4 = (val: any) => {
   const num = Number(val);
@@ -16,14 +17,9 @@ const InventoryAdjustments: CollectionConfig = {
     useAsTitle: 'id',
     defaultColumns: ['createdAt', 'type', 'status', 'totalItems'],
     group: 'Inventario',
-    hidden: ({ user }: { user: any }) => !user?.menuConfig?.showInventory,
+    hidden: hiddenUnless('showInventory'),
   },
-  access: {
-    read: ({ req: { user } }) => Boolean(user),
-    create: ({ req: { user } }) => Boolean(user),
-    update: ({ req: { user } }) => Boolean(user),
-    delete: ({ req: { user } }) => user?.collection === 'admins',
-  },
+  access: crudAccess('inventory'),
   hooks: {
     beforeChange: [
       ({ data }) => {

@@ -1,5 +1,6 @@
 import express from 'express';
 import payload from 'payload';
+import { logAudit } from '../hooks/audit';
 
 const router = express.Router();
 
@@ -82,6 +83,16 @@ router.post('/split-lot', async (req: any, res) => {
       },
       { new: true, upsert: true, useFindAndModify: false }
     );
+
+    // Auditoría: fraccionamiento de lote (escritura Mongo cruda, bypass de hooks)
+    logAudit({
+      collectionSlug: 'inventory-lots',
+      docId: lotDest?._id ? String(lotDest._id) : undefined,
+      operation: 'update',
+      req,
+      changes: { quantity: { before: (Number(lotDest?.quantity) || 0) - qtyToMove, after: Number(lotDest?.quantity) || 0 }, lotNumber: { after: newLotNumber } },
+      sourceOverride: 'raw_mongo',
+    });
 
     res.json({ success: true, sourceLotId, newLot: lotDest });
   } catch (error) {

@@ -23,15 +23,23 @@ import purchaseSuggestionRouter from "./routes/purchase-suggestion";
 import pickingRouter from "./routes/picking";
 import lotManagementRouter from "./routes/lot-management";
 import reportEngineV2Router from "./routes/report-engine-v2";
+import { seedRoles } from "./access/seedRoles";
+import { requireUser, requirePermission } from "./access/middleware";
+import { requestLogger, startRequestLogFlush } from "./middleware/requestLogger";
 
 require("dotenv").config();
 const app = express();
 
-// Middleware para parsear JSON con límite aumentado para importaciones masivas y subida de archivos
-// Aumentado a 500MB para permitir subida de múltiples archivos grandes
-// NOTA: Estos middlewares NO procesan multipart/form-data (multer lo hace automáticamente)
-app.use(express.json({ limit: '500mb' }));
-app.use(express.urlencoded({ extended: true, limit: '500mb' }));
+// Límite grande SOLO en rutas de importación / sincronización / subida masiva.
+// El resto de la app queda con un límite conservador (evita superficie de DoS por memoria
+// en toda ruta). multipart/form-data lo procesa multer, no estos parsers.
+const bigJson = express.json({ limit: '500mb' });
+const bigUrlEncoded = express.urlencoded({ extended: true, limit: '500mb' });
+app.use(['/api/import', '/api/sync', '/api/a2', '/api/media'], bigJson, bigUrlEncoded);
+
+// Límite global conservador para todo lo demás
+app.use(express.json({ limit: '5mb' }));
+app.use(express.urlencoded({ extended: true, limit: '5mb' }));
 
 // Middleware para logging de requests grandes (para debugging)
 app.use((req, res, next) => {
@@ -49,9 +57,12 @@ app.use((req, res, next) => {
     console.log(`[Server] Request multipart detectado: ${req.method} ${req.path}`);
     console.log(`[Server] Content-Length: ${contentLength ? (parseInt(contentLength) / 1024 / 1024).toFixed(2) + ' MB' : 'desconocido'}`);
   }
-  
+
   next();
 });
+
+// Auditoría de peticiones HTTP (escribe en res.on('finish'), no toca el stream)
+app.use(requestLogger);
 
 app.use("/assets", express.static(path.resolve(__dirname, "./assets")));
 app.use("/media/financial", express.static(path.resolve(__dirname, "../media/financial")));
@@ -63,8 +74,8 @@ app.use("/api/media", bulkUploadMediaRouter);
 // app.use("/api/cxp/reports", cxpReportsRouter); // Movido a onInit para asegurar req.user
 app.use("/api/print", printEngineRouter);
 app.use("/api/report-v2", reportEngineV2Router);
-app.use("/api/inventory-fix", inventoryFixRouter);
-app.use(purchaseSuggestionRouter);
+// NOTA: inventory-fix y purchase-suggestion se montan en onInit (necesitan req.user).
+// Antes estaban aquí (pre-init) y corrían sin autenticación.
 
 // Redirect root to Admin panel
 app.get("/", (_, res) => {
@@ -79,48 +90,6 @@ app.get("/pos", (req, res) => {
 
 // Si necesitas servir el bundle si lo hiciéramos por archivo separado
 app.use("/pos-assets", express.static(path.resolve(__dirname, "./pos-standalone")));
-
-// Endpoint temporal para migrar usuarios
-app.get("/migrate-dnitype", async (req, res) => {
-  try {
-    const users = await payload.find({
-      collection: "users",
-      limit: 10000,
-    });
-    let count = 0;
-    for (const user of users.docs) {
-      if (!user.dniType || user.dniType === 'V') {
-        const invoices = await payload.find({
-          collection: "invoices",
-          where: { user: { equals: user.id } },
-          sort: "-createdAt",
-          limit: 10
-        });
-        let bestDniType = null;
-        for (const inv of invoices.docs) {
-          if (inv.dniType && inv.dniType !== 'V') {
-            bestDniType = inv.dniType;
-            break;
-          }
-        }
-        if (!bestDniType && invoices.docs.length > 0 && invoices.docs[0].dniType) {
-          bestDniType = invoices.docs[0].dniType;
-        }
-        if (bestDniType && bestDniType !== user.dniType) {
-          await payload.update({
-            collection: "users",
-            id: user.id,
-            data: { dniType: bestDniType }
-          });
-          count++;
-        }
-      }
-    }
-    res.send(`Migración completada. Usuarios actualizados: ${count}`);
-  } catch (err: any) {
-    res.status(500).send("Error en la migración: " + err.message);
-  }
-});
 
 // Ruta para la página de importación (antes de inicializar Payload para evitar conflictos)
 app.get("/import-products", (req, res) => {
@@ -2132,28 +2101,29 @@ payload.init({
         }
       : null,
   express: app,
-  onInit: () => {
+  onInit: async () => {
     payload.logger.info(`Payload Admin URL: ${payload.getAdminURL()}`);
     
-    // Registrar rutas de importación (la autenticación se maneja en cada ruta)
+    // Registrar rutas de importación. importProducts tiene su propia auth por API-Key;
+    // los otros dos no la tenían → requireUser antes de montarlos.
     app.use("/api/import", importProductsRouter);
-    app.use("/api/import", importSuppliersRouter);
-    app.use("/api/import", associateSuppliersRouter);
-    
+    app.use("/api/import", requireUser, importSuppliersRouter);
+    app.use("/api/import", requireUser, associateSuppliersRouter);
+
     // Registrar rutas del agente de IA
     app.use("/api/chat", chatRouter);
-    
+
     // Registrar rutas para asociación masiva de imágenes
-    app.use("/api/images", associateImagesRouter);
-    
+    app.use("/api/images", requireUser, associateImagesRouter);
+
     // Registrar rutas para limpieza de referencias null
-    app.use("/api/cleanup", cleanupNullMediaRouter);
-    
+    app.use("/api/cleanup", requireUser, cleanupNullMediaRouter);
+
     // Registrar rutas para limpieza de registros huérfanos de media
     app.use("/api/media", cleanupOrphanedMediaRouter);
-    
+
     // Registrar rutas de sincronización con A2 Softway (pull - GET)
-    app.use("/api/sync", syncA2ProductsRouter);
+    app.use("/api/sync", requireUser, syncA2ProductsRouter);
     
     // Registrar rutas de actualización push desde A2 (push - POST)
     app.use("/api/a2", a2PushProductsRouter);
@@ -2167,12 +2137,10 @@ payload.init({
     const authRouter = require("./routes/auth").default;
     app.use("/api/auth", authRouter);
     
-    // Registrar rutas de diagnóstico y utilidades (solo para desarrollo/testing)
-    const testRouter = require("./routes/test-vendedor-login").default;
-    app.use("/api/test", testRouter);
-    
+    // test-vendedor-login desmontado: filtraba datos de vendedor (dni, código,
+    // si tiene password) por email sin autenticación.
     const setPasswordRouter = require("./routes/set-vendedor-password").default;
-    app.use("/api/test", setPasswordRouter);
+    app.use("/api/test", setPasswordRouter); // valida admin internamente
     
     payload.logger.info("Rutas de importación registradas en /api/import");
     payload.logger.info("Rutas del agente IA registradas en /api/chat");
@@ -2191,17 +2159,44 @@ payload.init({
     app.use("/api/cxp/reports", cxpReportsRouter);
     payload.logger.info("Rutas de reportes de CxP registradas en /api/cxp/reports");
 
-    app.use("/api/inventory-fix", inventoryFixRouter);
+    // Herramientas de admin gateadas por PERMISO DE DOMINIO (no solo autenticado):
+    // respetan la matriz de roles. Las que escriben vía Mongo crudo usan 'update'
+    // (la ruta es el único gate); las que escriben vía payload.* usan 'read' de
+    // entrada y el CRUD real lo enforcean las colecciones.
+    app.use("/api/inventory-fix", requirePermission("inventory", "update"), inventoryFixRouter);
     payload.logger.info("Rutas de corrección de inventario registradas en /api/inventory-fix");
 
-    app.use("/api/inventory-transformation", inventoryTransformationRouter);
+    app.use("/api/inventory-transformation", requirePermission("inventory", "update"), inventoryTransformationRouter);
     payload.logger.info("Rutas de transformación de inventario registradas en /api/inventory-transformation");
 
-    app.use("/api/lot-management", lotManagementRouter);
+    app.use("/api/lot-management", requirePermission("inventory", "update"), lotManagementRouter);
     payload.logger.info("Rutas de gestión de lotes registradas en /api/lot-management");
-    
-    app.use("/api/sistema-picking", pickingRouter);
+
+    app.use("/api/sistema-picking", requirePermission("inventory", "read"), pickingRouter);
     payload.logger.info("Rutas de picking registradas en /api/sistema-picking/lista");
+
+    // purchase-suggestion: herramienta de compras. La creación de O.C. la enforcea
+    // además la colección purchase-orders (crudAccess 'purchasing').
+    app.use(requirePermission("purchasing", "read"), purchaseSuggestionRouter);
+    payload.logger.info("Rutas de sugerencia de compra registradas en /api/purchases");
+
+    app.use("/api/server-logs", require("./routes/server-logs").default);
+    payload.logger.info("Dashboard de logs del servidor en /api/server-logs (super-admin)");
+
+    // Roles base + asignación a admins existentes (migración transparente)
+    await seedRoles();
+
+    // Auditoría: índice TTL de 90 días en request-logs + arranque del flush por lotes
+    try {
+      const RLModel = (payload as any).collections?.["request-logs"]?.Model;
+      if (RLModel) {
+        await RLModel.collection.createIndex({ timestamp: 1 }, { expireAfterSeconds: 7776000 });
+        payload.logger.info("Índice TTL (90 días) creado en request-logs");
+      }
+    } catch (e: any) {
+      console.error("[audit] no se pudo crear índice TTL de request-logs:", e?.message || e);
+    }
+    startRequestLogFlush();
 
     // Iniciar sincronización automática con A2 Softway
     startAutoSync();
@@ -2238,4 +2233,4 @@ app.use((err: any, req: express.Request, res: express.Response, next: express.Ne
   next(err);
 });
 
-app.listen(8000);
+app.listen(Number(process.env.PORT) || 8000);

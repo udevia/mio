@@ -1,4 +1,5 @@
 import { CollectionConfig } from 'payload/types';
+import { crudAccess, publicAccess } from '../access';
 
 const Brands: CollectionConfig = {
   slug: 'brands',
@@ -10,12 +11,7 @@ const Brands: CollectionConfig = {
     useAsTitle: 'name',
     group: 'Inventario',
   },
-  access: {
-    read: () => true,
-    create: ({ req: { user } }) => Boolean(user),
-    update: ({ req: { user } }) => Boolean(user),
-    delete: ({ req: { user } }) => user?.collection === 'admins',
-  },
+  access: crudAccess('catalog', { read: publicAccess }),
   fields: [
     {
       name: 'name',

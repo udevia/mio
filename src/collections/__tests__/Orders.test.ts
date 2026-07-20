@@ -215,29 +215,36 @@ describe('Orders — field hooks (redondeo) y validate', () => {
   });
 });
 
-describe('Orders — access', () => {
-  const { access } = Orders;
-  it('read: admin permitido, invitado denegado', () => {
-    expect(access.read({ req: { user: { collection: 'admins', orders: {} } } })).toBe(true);
-    expect(access.read({ req: { user: null } })).toBe(false);
+describe('Orders — access (RBAC)', () => {
+  const { access } = Orders as any;
+  const superAdmin = { collection: 'admins', role: { isSuperAdmin: true } };
+  const adminSinPerm = { collection: 'admins', role: { permissions: {} } };
+  it('read: staff todo; cliente sólo sus órdenes; sin sesión denegado', async () => {
+    expect(await access.read({ req: { user: { collection: 'supervisores' } } })).toBe(true);
+    expect(await access.read({ req: { user: { collection: 'vendedores' } } })).toBe(true);
+    expect(await access.read({ req: { user: superAdmin } })).toBe(true);
+    expect(await access.read({ req: { user: adminSinPerm } })).toBe(false);
+    expect(await access.read({ req: { user: { collection: 'users', id: 'u1' } } })).toEqual({ user: { equals: 'u1' } });
+    expect(await access.read({ req: { user: null } })).toBe(false);
   });
-  it('read: usuario normal según su permiso', () => {
-    expect(access.read({ req: { user: { collection: 'users', orders: { read: true } } } })).toBe(true);
-    expect(access.read({ req: { user: { collection: 'users', orders: {} } } })).toBe(false);
+  it('update: staff todo; cliente sólo sus órdenes', async () => {
+    expect(await access.update({ req: { user: { collection: 'vendedores' } } })).toBe(true);
+    expect(await access.update({ req: { user: superAdmin } })).toBe(true);
+    expect(await access.update({ req: { user: adminSinPerm } })).toBe(false);
+    expect(await access.update({ req: { user: { collection: 'users', id: 'u2' } } })).toEqual({ user: { equals: 'u2' } });
+    expect(await access.update({ req: { user: null } })).toBe(false);
   });
-  it('create: usuario autenticado permitido, sin sesión denegado', () => {
-    expect(access.create({ req: { user: { collection: 'users', orders: {} } } })).toBe(true);
-    expect(access.create({ req: { user: null } })).toBe(false);
-    expect(access.create({ req: { user: { collection: 'users', orders: { create: false } } } })).toBe(false);
+  it('create: usuario/vendedor/supervisor permitido; admin según permiso; sin sesión denegado', async () => {
+    expect(await access.create({ req: { user: { collection: 'users' } } })).toBe(true);
+    expect(await access.create({ req: { user: { collection: 'vendedores' } } })).toBe(true);
+    expect(await access.create({ req: { user: { collection: 'supervisores' } } })).toBe(true);
+    expect(await access.create({ req: { user: superAdmin } })).toBe(true);
+    expect(await access.create({ req: { user: null } })).toBe(false);
   });
-  it('update: vendedor permitido; usuario normal según permiso', () => {
-    expect(access.update({ req: { user: { collection: 'vendedores', orders: {} } } })).toBe(true);
-    expect(access.update({ req: { user: { collection: 'users', orders: { update: true } } } })).toBe(true);
-    expect(access.update({ req: { user: { collection: 'users', orders: {} } } })).toBe(false);
-  });
-  it('delete: solo admins', () => {
-    expect(access.delete({ req: { user: { collection: 'admins', orders: {} } } })).toBe(true);
-    expect(access.delete({ req: { user: { collection: 'users' } } })).toBe(false);
+  it('delete: sólo admin con permiso de sales', async () => {
+    expect(await access.delete({ req: { user: superAdmin } })).toBe(true);
+    expect(await access.delete({ req: { user: adminSinPerm } })).toBe(false);
+    expect(await access.delete({ req: { user: { collection: 'users' } } })).toBe(false);
   });
 });
 
@@ -1438,9 +1445,10 @@ describe('Orders — afterRead ramas extra', () => {
 // Field hooks, access y componentes admin
 // ─────────────────────────────────────────────────────────────────────────────
 describe('Orders — field hooks/access/admin', () => {
-  it('admin.hidden depende de menuConfig.showSales', () => {
-    expect(Orders.admin.hidden({ user: { menuConfig: { showSales: true } } })).toBe(false);
-    expect(Orders.admin.hidden({ user: {} })).toBe(true);
+  it('admin.hidden depende de role.menuVisibility.showSales', () => {
+    expect(Orders.admin.hidden({ user: { collection: 'admins', role: { menuVisibility: { showSales: true } } } })).toBe(false);
+    expect(Orders.admin.hidden({ user: { collection: 'admins', role: { menuVisibility: { showSales: false } } } })).toBe(true);
+    expect(Orders.admin.hidden({ user: { collection: 'vendedores' } })).toBe(true);
   });
 
   it('number: access update/create denegado', () => {

@@ -43,27 +43,27 @@ describe('Users config y validate de dni', () => {
 
   it('admin.hidden depende de showSales', () => {
     const hidden = Users.admin!.hidden as any;
-    expect(hidden({ user: { menuConfig: { showSales: true } } })).toBe(false);
-    expect(hidden({ user: {} })).toBe(true);
+    expect(hidden({ user: { collection: 'admins', role: { menuVisibility: { showSales: true } } } })).toBe(false);
+    expect(hidden({ user: { collection: 'vendedores' } })).toBe(true);
   });
 });
 
 describe('Users access', () => {
-  const a = (fn: any, user: any) => fn({ req: { user } });
+  const a = async (fn: any, user: any) => fn({ req: { user } });
 
-  it('vendedor puede leer y actualizar', () => {
-    expect(a(Users.access!.read!, { collection: 'vendedores' })).toBe(true);
-    expect(a(Users.access!.update!, { collection: 'vendedores' })).toBe(true);
+  it('vendedor puede leer y actualizar', async () => {
+    expect(await a(Users.access!.read!, { collection: 'vendedores' })).toBe(true);
+    expect(await a(Users.access!.update!, { collection: 'vendedores' })).toBe(true);
   });
-  it('admin depende de permisos users', () => {
-    expect(a(Users.access!.read!, { users: { read: true } })).toBe(true);
-    expect(a(Users.access!.delete!, { users: { delete: false } })).toBe(false);
+  it('admin depende de permisos customers', async () => {
+    expect(await a(Users.access!.read!, { collection: 'admins', role: { permissions: { customers: { read: true } } } })).toBe(true);
+    expect(await a(Users.access!.delete!, { collection: 'admins', role: { permissions: {} } })).toBe(false);
   });
-  it('create siempre permitido', () => {
-    expect(a(Users.access!.create!, undefined)).toBe(true);
+  it('create siempre permitido', async () => {
+    expect(await a(Users.access!.create!, undefined)).toBe(true);
   });
-  it('sin permisos => false', () => {
-    expect(a(Users.access!.read!, {})).toBe(false);
+  it('sin permisos => false', async () => {
+    expect(await a(Users.access!.read!, {})).toBe(false);
   });
 });
 

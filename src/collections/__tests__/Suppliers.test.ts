@@ -6,19 +6,21 @@ describe('Suppliers', () => {
   });
 
   const a = Suppliers.access as any;
-  it('read siempre permitido', () => {
-    expect(a.read()).toBe(true);
+  const SA = { collection: 'admins', role: { isSuperAdmin: true } };
+  it('read requiere permiso de compras', async () => {
+    expect(await a.read({ req: { user: SA } })).toBe(true);
+    expect(await a.read({ req: { user: null } })).toBe(false);
   });
-  it('create/update/delete requieren usuario', () => {
-    expect(a.create({ req: { user: { id: 'u' } } })).toBe(true);
-    expect(a.create({ req: { user: null } })).toBe(false);
-    expect(a.update({ req: { user: { id: 'u' } } })).toBe(true);
-    expect(a.delete({ req: { user: null } })).toBe(false);
+  it('create/update/delete requieren permiso', async () => {
+    expect(await a.create({ req: { user: SA } })).toBe(true);
+    expect(await a.create({ req: { user: null } })).toBe(false);
+    expect(await a.update({ req: { user: SA } })).toBe(true);
+    expect(await a.delete({ req: { user: null } })).toBe(false);
   });
 
   it('admin.hidden segun showPurchasing', () => {
     const h = (Suppliers.admin as any).hidden;
-    expect(h({ user: { menuConfig: { showPurchasing: true } } })).toBe(false);
-    expect(h({ user: {} })).toBe(true);
+    expect(h({ user: { collection: 'admins', role: { menuVisibility: { showPurchasing: true } } } })).toBe(false);
+    expect(h({ user: { collection: 'admins', role: { menuVisibility: { showPurchasing: false } } } })).toBe(true);
   });
 });

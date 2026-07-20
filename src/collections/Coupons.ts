@@ -1,5 +1,6 @@
 import { CollectionConfig } from "payload/types";
 import payload from "payload";
+import { crudAccess, publicAccess, hiddenUnless } from "../access";
 
 // Hook: al crear un cupón de referido, generar código único automáticamente
 const beforeChangeCouponHook = async ({ data, operation }: any) => {
@@ -12,16 +13,11 @@ const beforeChangeCouponHook = async ({ data, operation }: any) => {
 
 const Coupons: CollectionConfig = {
   slug: "cupones",
-  access: {
-    read: (): boolean => true, // Todos pueden leer (para validar en checkout)
-    create: ({ req: { user } }): boolean => !!user,
-    update: ({ req: { user } }): boolean => !!user,
-    delete: ({ req: { user } }): boolean => !!user,
-  },
+  access: crudAccess("sales", { read: publicAccess }),
   admin: {
     useAsTitle: "code",
     defaultColumns: ["code", "type", "value", "usedCount", "isActive", "expiresAt"],
-    hidden: ({ user }: { user: any }) => !user?.menuConfig?.showUtils,
+    hidden: hiddenUnless("showUtils"),
   },
   hooks: {
     beforeChange: [beforeChangeCouponHook],

@@ -1,25 +1,14 @@
 import { CollectionConfig } from "payload/types";
+import { crudAccess, publicAccess, hiddenUnless } from "../access";
 
 const Invoices: CollectionConfig = {
   slug: "invoices",
   labels: { singular: "Dato de facturacion", plural: "Datos de facturacion" },
-  access: {
-    read: ({ req: { user } }): boolean => {
-      return user?.invoices?.read || true; // Permitir lectura pública
-    },
-    update: ({ req: { user } }): boolean => user?.invoices?.update,
-    create: ({ req }): boolean => {
-      // Permitir crear si no hay usuario (guest checkout) o si el usuario tiene permisos
-      if (!req || !req.user) {
-        return true; // Permitir creación para guests
-      }
-      return req.user?.invoices?.create || true;
-    },
-    delete: ({ req: { user } }): boolean => user?.invoices?.delete,
-  },
+  // Lectura y creación públicas: el checkout de invitados crea datos de facturación.
+  access: crudAccess("sales", { read: publicAccess, create: publicAccess }),
   admin: {
     useAsTitle: "name",
-    hidden: ({ user }: { user: any }) => !user?.menuConfig?.showSales,
+    hidden: hiddenUnless("showSales"),
   },
   fields: [
     {

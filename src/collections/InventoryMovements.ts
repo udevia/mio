@@ -1,4 +1,5 @@
 import { CollectionConfig } from 'payload/types';
+import { crudAccess, anyLoggedIn, hiddenUnless } from '../access';
 
 // Función helper para recalcular y persistir en base de datos todos los combos que contienen un producto específico
 const recalculateCombosContainingProduct = async (productId: string, req: any) => {
@@ -88,15 +89,16 @@ const InventoryMovements: CollectionConfig = {
     useAsTitle: 'concept',
     defaultColumns: ['sequenceNumber', 'createdAt', 'product', 'type', 'concept', 'quantity'],
     group: 'Inventario',
-    hidden: ({ user }: { user: any }) => !user?.menuConfig?.showInventory,
+    hidden: hiddenUnless('showInventory'),
   },
   defaultSort: '-sequenceNumber',
-  access: {
-    read: ({ req: { user } }) => Boolean(user), // Lectura requerida para reportes
-    create: () => false, // 100% bloqueado para creación manual
-    update: () => false, // Historial inmutable
-    delete: () => false, // Historial inmutable
-  },
+  // Ledger inmutable: solo lectura para autenticados; nunca escritura manual.
+  access: crudAccess('inventory', {
+    read: anyLoggedIn,
+    create: () => false,
+    update: () => false,
+    delete: () => false,
+  }),
   hooks: {
     beforeChange: [
       async ({ data, operation, req }) => {

@@ -1,4 +1,5 @@
 import { CollectionConfig } from 'payload/types';
+import { crudAccess, publicAccess } from '../access';
 
 const Banners: CollectionConfig = {
   slug: 'banners',
@@ -6,9 +7,7 @@ const Banners: CollectionConfig = {
     useAsTitle: 'title',
     defaultColumns: ['title', 'isActive', 'clicks'],
   },
-  access: {
-    read: () => true,
-  },
+  access: crudAccess('catalog', { read: publicAccess }),
   fields: [
     {
       name: 'title',
