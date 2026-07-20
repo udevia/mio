@@ -2,7 +2,7 @@ import { CollectionAfterChangeHook, CollectionConfig } from "payload/types";
 import { NewUser } from "../graphics/emails/new-user";
 import payload from "payload";
 import { ForgotPassword } from "../graphics/emails/forgot";
-import { crudAccess, hiddenUnless, userIsSuperAdmin, canEnterAdminPanel } from "../access";
+import { crudAccess, hiddenUnless, userIsSuperAdmin, canEnterAdminPanel, anyOf, isOwnUser, can } from "../access";
 
 const afterChangeHook: CollectionAfterChangeHook = async ({
   doc, // full document data
@@ -20,6 +20,15 @@ const afterChangeHook: CollectionAfterChangeHook = async ({
   }
 };
 
+// Cuando el usuario cambia SU PROPIA contraseña, se levanta la obligación de cambiarla.
+// (Un reset hecho por otro admin apunta a otro id → no limpia el flag, lo deja en true.)
+const clearMustChangeOnSelfPassword: any = ({ data, req, operation, originalDoc }: any) => {
+  if (operation === "update" && data?.password && req?.user && String(req.user.id) === String(originalDoc?.id)) {
+    data.mustChangePassword = false;
+  }
+  return data;
+};
+
 const Admins: CollectionConfig = {
   slug: "admins",
   auth: {
@@ -35,8 +44,11 @@ const Admins: CollectionConfig = {
     useAsTitle: "email",
     hidden: hiddenUnless("showAdmin"),
   },
-  access: { ...crudAccess("admin"), admin: canEnterAdminPanel as any },
+  // update: además del permiso admin, cada quien puede editar su propio registro
+  // (necesario para cambiar su contraseña, incluso con mustChangePassword activo).
+  access: { ...crudAccess("admin"), update: anyOf(isOwnUser, can("admin", "update")), admin: canEnterAdminPanel as any },
   hooks: {
+    beforeChange: [clearMustChangeOnSelfPassword],
     afterChange: [afterChangeHook],
   },
   fields: [
@@ -62,6 +74,17 @@ const Admins: CollectionConfig = {
       // Solo un super-admin puede cambiar roles — evita auto-escalada de privilegios.
       access: {
         update: async ({ req }) => userIsSuperAdmin(req?.user),
+      },
+    },
+    {
+      name: "mustChangePassword",
+      type: "checkbox",
+      label: "Debe cambiar contraseña al iniciar sesión",
+      defaultValue: false,
+      admin: {
+        position: "sidebar",
+        description:
+          "Si está activo, el usuario no puede operar hasta cambiar su contraseña temporal.",
       },
     },
   ],

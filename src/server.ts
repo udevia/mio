@@ -2180,6 +2180,9 @@ payload.init({
     app.use(requirePermission("purchasing", "read"), purchaseSuggestionRouter);
     payload.logger.info("Rutas de sugerencia de compra registradas en /api/purchases");
 
+    app.use("/api/admin-users", require("./routes/admin-users").default);
+    payload.logger.info("Rutas de alta/reset de usuarios backoffice en /api/admin-users");
+
     app.use("/api/server-logs", require("./routes/server-logs").default);
     payload.logger.info("Dashboard de logs del servidor en /api/server-logs (super-admin)");
 

@@ -59,6 +59,10 @@ export async function userCan(
   op: CrudOp
 ): Promise<boolean> {
   if (!user || user.collection !== "admins") return false;
+  // Bloqueo estricto: mientras deba cambiar su contraseña temporal, no puede ESCRIBIR
+  // nada (sí leer, para navegar y cambiarla). El cambio de su propia contraseña pasa
+  // por el access `self` de Admins, que no usa userCan, así que no queda atrapado.
+  if (op !== "read" && user.mustChangePassword === true) return false;
   const role = await resolveRole(user);
   if (!role) return false;
   if (role.isSuperAdmin) return true;

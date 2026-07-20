@@ -9,6 +9,7 @@ const AfterNav: React.FC = () => {
   const showPurchasing = menu?.showPurchasing !== false;
   const showInventory = menu?.showInventory !== false;
   const showUtils = menu?.showUtils !== false;
+  const showAdmin = menu?.showAdmin !== false;
   const isSuperAdmin = user?.role?.isSuperAdmin === true;
 
   return (
@@ -163,6 +164,18 @@ const AfterNav: React.FC = () => {
             <span className="nav__link-indicator" />
             <span className="nav__link-label">📦 Despacho (Picking)</span>
           </NavLink>
+
+          {showAdmin && (
+            <NavLink
+              to="/admin/create-user"
+              activeClassName="active"
+              className="nav__link"
+              style={{ textDecoration: "none", color: '#1971c2', fontWeight: 'bold' }}
+            >
+              <span className="nav__link-indicator" />
+              <span className="nav__link-label">👤 Gestión de usuarios</span>
+            </NavLink>
+          )}
 
           {isSuperAdmin && (
             <NavLink

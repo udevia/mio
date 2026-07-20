@@ -77,3 +77,21 @@ describe('Admins afterChange', () => {
     expect((payload as any).sendEmail).not.toHaveBeenCalled();
   });
 });
+
+describe('Admins beforeChange — mustChangePassword (auto-limpieza)', () => {
+  const hook = (Admins.hooks as any).beforeChange[0];
+  it('limpia el flag cuando el usuario cambia SU propia contraseña', () => {
+    const out = hook({ data: { password: 'nueva', mustChangePassword: true }, operation: 'update', req: { user: { id: '1' } }, originalDoc: { id: '1' } });
+    expect(out.mustChangePassword).toBe(false);
+  });
+  it('NO limpia si el cambio lo hace otro admin (reset)', () => {
+    const out = hook({ data: { password: 'nueva', mustChangePassword: true }, operation: 'update', req: { user: { id: '2' } }, originalDoc: { id: '1' } });
+    expect(out.mustChangePassword).toBe(true);
+  });
+  it('no toca el flag si no hay cambio de contraseña, ni en create', () => {
+    const out = hook({ data: { name: 'x' }, operation: 'update', req: { user: { id: '1' } }, originalDoc: { id: '1' } });
+    expect(out.mustChangePassword).toBeUndefined();
+    const out2 = hook({ data: { password: 'p' }, operation: 'create', req: { user: { id: '1' } }, originalDoc: null });
+    expect(out2.mustChangePassword).toBeUndefined();
+  });
+});

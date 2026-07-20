@@ -516,6 +516,7 @@ export interface Admin {
   id: string;
   name: string;
   role: string | Role;
+  mustChangePassword?: boolean;
   updatedAt: string;
   createdAt: string;
   enableAPIKey?: boolean;
@@ -1245,7 +1246,7 @@ export interface AuditLog {
   actorLabel?: string;
   actorId?: string;
   actorCollection?: string;
-  source?: 'admin-panel' | 'api' | 'custom-route' | 'a2-sync' | 'raw-mongo' | 'system';
+  source?: 'admin_panel' | 'api' | 'custom_route' | 'a2_sync' | 'raw_mongo' | 'system';
   changes?:
     | {
         [k: string]: unknown;
