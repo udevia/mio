@@ -24,7 +24,7 @@ import pickingRouter from "./routes/picking";
 import lotManagementRouter from "./routes/lot-management";
 import reportEngineV2Router from "./routes/report-engine-v2";
 import { seedRoles } from "./access/seedRoles";
-import { requireUser } from "./access/middleware";
+import { requireUser, requirePermission } from "./access/middleware";
 import { requestLogger, startRequestLogFlush } from "./middleware/requestLogger";
 
 require("dotenv").config();
@@ -2159,21 +2159,25 @@ payload.init({
     app.use("/api/cxp/reports", cxpReportsRouter);
     payload.logger.info("Rutas de reportes de CxP registradas en /api/cxp/reports");
 
-    app.use("/api/inventory-fix", requireUser, inventoryFixRouter);
+    // Herramientas de admin gateadas por PERMISO DE DOMINIO (no solo autenticado):
+    // respetan la matriz de roles. Las que escriben vía Mongo crudo usan 'update'
+    // (la ruta es el único gate); las que escriben vía payload.* usan 'read' de
+    // entrada y el CRUD real lo enforcean las colecciones.
+    app.use("/api/inventory-fix", requirePermission("inventory", "update"), inventoryFixRouter);
     payload.logger.info("Rutas de corrección de inventario registradas en /api/inventory-fix");
 
-    app.use("/api/inventory-transformation", inventoryTransformationRouter);
+    app.use("/api/inventory-transformation", requirePermission("inventory", "update"), inventoryTransformationRouter);
     payload.logger.info("Rutas de transformación de inventario registradas en /api/inventory-transformation");
 
-    app.use("/api/lot-management", requireUser, lotManagementRouter);
+    app.use("/api/lot-management", requirePermission("inventory", "update"), lotManagementRouter);
     payload.logger.info("Rutas de gestión de lotes registradas en /api/lot-management");
 
-    app.use("/api/sistema-picking", requireUser, pickingRouter);
+    app.use("/api/sistema-picking", requirePermission("inventory", "read"), pickingRouter);
     payload.logger.info("Rutas de picking registradas en /api/sistema-picking/lista");
 
-    // purchase-suggestion movido aquí (antes pre-init, sin req.user): crea O.C.
-    // masivas → requiere autenticación.
-    app.use(requireUser, purchaseSuggestionRouter);
+    // purchase-suggestion: herramienta de compras. La creación de O.C. la enforcea
+    // además la colección purchase-orders (crudAccess 'purchasing').
+    app.use(requirePermission("purchasing", "read"), purchaseSuggestionRouter);
     payload.logger.info("Rutas de sugerencia de compra registradas en /api/purchases");
 
     app.use("/api/server-logs", require("./routes/server-logs").default);
