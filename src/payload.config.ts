@@ -47,6 +47,8 @@ import AuditLogs from "./collections/AuditLogs";
 import RequestLogs from "./collections/RequestLogs";
 import { withAuditHooks } from "./hooks/audit";
 import ServerLogsDashboard from "./components/ServerLogsDashboard";
+import ForcePasswordChange from "./components/ForcePasswordChange";
+import CreateUserView from "./components/CreateUserView";
 import CxC from "./collections/CxC";
 import CxCPayments from "./collections/CxCPayments";
 import { ALLOWED_ORIGINS, CURRENT_BACKEND_URL } from "./config/domains";
@@ -85,6 +87,7 @@ export default buildConfig({
     },
     components: {
       graphics: { Logo, Icon },
+      providers: [ForcePasswordChange],
       routes: [
         { path: '/kardex-report', Component: KardexReportView },
         { path: '/reporting', Component: ReportingCentral },
@@ -97,6 +100,7 @@ export default buildConfig({
         { path: '/lot-regularizer', Component: LotRegularizer },
         { path: '/expiry-report', Component: ExpiryReportView },
         { path: '/server-logs', Component: ServerLogsDashboard },
+        { path: '/create-user', Component: CreateUserView },
       ],
       afterNavLinks: [AfterNav],
     },
