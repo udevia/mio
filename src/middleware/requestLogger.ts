@@ -8,8 +8,9 @@ const FLUSH_AT = 50;
 
 const LEVEL = process.env.REQUEST_LOG_LEVEL || "all"; // 'all' | 'writes'
 
-// Rutas de ruido que no se registran (estáticos, bundle, HMR)
-const SKIP_PREFIX = ["/assets", "/pos-assets", "/_next", "/favicon", "/admin"];
+// Rutas de ruido que no se registran (estáticos, bundle, HMR, y el propio monitor
+// que hace polling cada 4s — auto-registrarse inundaría los logs y sesgaría métricas)
+const SKIP_PREFIX = ["/assets", "/pos-assets", "/_next", "/favicon", "/admin", "/api/server-logs"];
 const STATIC_EXT = /\.(js|css|map|png|jpe?g|gif|svg|ico|woff2?|ttf|webp|avif)$/i;
 
 function shouldSkip(req: Request): boolean {

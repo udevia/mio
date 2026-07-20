@@ -46,6 +46,7 @@ import Roles from "./collections/Roles";
 import AuditLogs from "./collections/AuditLogs";
 import RequestLogs from "./collections/RequestLogs";
 import { withAuditHooks } from "./hooks/audit";
+import ServerLogsDashboard from "./components/ServerLogsDashboard";
 import CxC from "./collections/CxC";
 import CxCPayments from "./collections/CxCPayments";
 import { ALLOWED_ORIGINS, CURRENT_BACKEND_URL } from "./config/domains";
@@ -91,6 +92,7 @@ export default buildConfig({
         { path: '/warehouse-picking', Component: PickingView },
         { path: '/lot-regularizer', Component: LotRegularizer },
         { path: '/expiry-report', Component: ExpiryReportView },
+        { path: '/server-logs', Component: ServerLogsDashboard },
       ],
       afterNavLinks: [AfterNav],
     },

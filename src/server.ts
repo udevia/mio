@@ -2176,6 +2176,9 @@ payload.init({
     app.use(requireUser, purchaseSuggestionRouter);
     payload.logger.info("Rutas de sugerencia de compra registradas en /api/purchases");
 
+    app.use("/api/server-logs", require("./routes/server-logs").default);
+    payload.logger.info("Dashboard de logs del servidor en /api/server-logs (super-admin)");
+
     // Roles base + asignación a admins existentes (migración transparente)
     await seedRoles();
 
