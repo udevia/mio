@@ -110,6 +110,15 @@ const AfterNav: React.FC = () => {
                 <span className="nav__link-indicator" />
                 <span className="nav__link-label">📅 Vencimiento de Lotes</span>
               </NavLink>
+              <NavLink
+                to="/admin/lot-regularizer"
+                activeClassName="active"
+                className="nav__link"
+                style={{ textDecoration: "none", color: '#7048e8', fontWeight: 'bold' }}
+              >
+                <span className="nav__link-indicator" />
+                <span className="nav__link-label">🧬 Regularizar Lotes</span>
+              </NavLink>
             </>
           )}
 
