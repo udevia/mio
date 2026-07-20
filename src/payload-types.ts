@@ -516,6 +516,7 @@ export interface Admin {
   id: string;
   name: string;
   role: string | Role;
+  mustChangePassword?: boolean;
   updatedAt: string;
   createdAt: string;
   enableAPIKey?: boolean;
