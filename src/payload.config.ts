@@ -68,7 +68,11 @@ const corsOrigins: string[] = (ALLOWED_ORIGINS && Array.isArray(ALLOWED_ORIGINS)
   ? [...ALLOWED_ORIGINS] 
   : ['https://loanmayorista.site', 'https://galpon.loanmayorista.site', 'http://localhost:3000', 'http://localhost:5000'];
 
-const serverURL = process.env.PAYLOAD_URL || (process.env.NODE_ENV === 'production' ? 'https://galpon.loanmayorista.site' : CURRENT_BACKEND_URL) || 'https://galpon.loanmayorista.site';
+// IMPORTANTE: el admin es un bundle de cliente; webpack solo inyecta variables con
+// prefijo PAYLOAD_PUBLIC_. PAYLOAD_URL NO llega al navegador → por eso serverURL debe
+// venir de PAYLOAD_PUBLIC_SERVER_URL (si no, el cliente cae al fallback y apunta al
+// dominio equivocado). Debe estar presente EN EL BUILD (ver build:payload que carga .env).
+const serverURL = process.env.PAYLOAD_PUBLIC_SERVER_URL || process.env.PAYLOAD_URL || (process.env.NODE_ENV === 'production' ? 'https://galpon.loanmayorista.site' : CURRENT_BACKEND_URL) || 'https://galpon.loanmayorista.site';
 
 export default buildConfig({
   serverURL: serverURL,
