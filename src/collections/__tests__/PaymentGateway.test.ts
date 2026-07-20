@@ -12,10 +12,10 @@ describe('PaymentGateway', () => {
     expect(await hook({ value: 'prev', data: {} })).toBe('prev');
   });
 
-  it('access: read público, escritura por permisos', () => {
+  it('access: read público, escritura por permisos', async () => {
     const { access } = paymentsGateway;
-    expect(access.read()).toBe(true);
-    expect(access.update({ req: { user: { payments: { update: true } } } })).toBe(true);
-    expect(access.delete({ req: { user: {} } })).toBeUndefined();
+    expect(await access.read({ req: {} })).toBe(true);
+    expect(await access.update({ req: { user: { collection: 'admins', role: { permissions: { sales: { update: true } } } } } })).toBe(true);
+    expect(await access.delete({ req: { user: { collection: 'admins', role: { permissions: {} } } } })).toBe(false);
   });
 });

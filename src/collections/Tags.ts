@@ -1,4 +1,5 @@
 import { CollectionConfig, FieldHook } from "payload/types";
+import { crudAccess, publicAccess, hiddenUnless } from "../access";
 
 const formatSlug: FieldHook = async ({ value, data }) => {
   // return formatted version of title if exists, else return unmodified value
@@ -7,15 +8,10 @@ const formatSlug: FieldHook = async ({ value, data }) => {
 
 const Tags: CollectionConfig = {
   slug: "etiquetas",
-  access: {
-    read: (): boolean => true, // Everyone can read Media
-    update: ({ req: { user } }): any => user?.tags?.update,
-    create: ({ req: { user } }): any => user?.tags?.create,
-    delete: ({ req: { user } }): any => user?.tags?.delete,
-  },
+  access: crudAccess("catalog", { read: publicAccess }),
   admin: {
     useAsTitle: "title",
-    hidden: ({ user }: { user: any }) => !user?.menuConfig?.showInventory,
+    hidden: hiddenUnless("showInventory"),
   },
   fields: [
     {

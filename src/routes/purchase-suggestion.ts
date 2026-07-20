@@ -436,7 +436,7 @@ router.post('/api/purchases/bulk-po', async (req, res) => {
       data: {
         poNumber,
         supplier: supplierId,
-        date: new Date(),
+        date: new Date().toISOString(),
         status: 'draft',
         items: items.map((it: any) => ({
           product: it.id,

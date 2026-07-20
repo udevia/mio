@@ -6,16 +6,16 @@ describe('Pages', () => {
     expect(Pages.fields[0]).toMatchObject({ name: 'title', required: true });
   });
 
-  it('access: read público, escritura según permisos del usuario', () => {
+  it('access: read público, escritura según permisos del usuario', async () => {
     const { access } = Pages;
-    expect(access.read()).toBe(true);
-    expect(access.update({ req: { user: { pages: { update: true } } } })).toBe(true);
-    expect(access.create({ req: { user: { pages: { create: false } } } })).toBe(false);
-    expect(access.delete({ req: { user: { pages: { delete: true } } } })).toBe(true);
+    expect(await access.read({ req: {} })).toBe(true);
+    expect(await access.update({ req: { user: { collection: 'admins', role: { permissions: { catalog: { update: true } } } } } })).toBe(true);
+    expect(await access.create({ req: { user: { collection: 'admins', role: { permissions: {} } } } })).toBe(false);
+    expect(await access.delete({ req: { user: { collection: 'admins', role: { permissions: { catalog: { delete: true } } } } } })).toBe(true);
   });
 
   it('admin.hidden oculta si no hay permiso de utils', () => {
-    expect(Pages.admin.hidden({ user: { menuConfig: { showUtils: false } } })).toBe(true);
-    expect(Pages.admin.hidden({ user: {} })).toBe(true);
+    expect(Pages.admin.hidden({ user: { collection: 'admins', role: { menuVisibility: { showUtils: false } } } })).toBe(true);
+    expect(Pages.admin.hidden({ user: { collection: 'vendedores' } })).toBe(true);
   });
 });

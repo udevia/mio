@@ -3,12 +3,13 @@ import { makeMockPayload, makeReq, getHook } from '../../__tests__/helpers';
 
 describe('TransformationOrders — access', () => {
   const acc = TransformationOrders.access as any;
-  it('read/create/update requieren usuario; delete solo admins', () => {
-    expect(acc.read({ req: { user: { id: 'u' } } })).toBe(true);
-    expect(acc.create({ req: { user: null } })).toBe(false);
-    expect(acc.update({ req: { user: { id: 'u' } } })).toBe(true);
-    expect(acc.delete({ req: { user: { collection: 'admins' } } })).toBe(true);
-    expect(acc.delete({ req: { user: { collection: 'supervisores' } } })).toBe(false);
+  const SA = { collection: 'admins', role: { isSuperAdmin: true } };
+  it('read/create/update requieren permiso; delete solo admins', async () => {
+    expect(await acc.read({ req: { user: SA } })).toBe(true);
+    expect(await acc.create({ req: { user: null } })).toBe(false);
+    expect(await acc.update({ req: { user: SA } })).toBe(true);
+    expect(await acc.delete({ req: { user: SA } })).toBe(true);
+    expect(await acc.delete({ req: { user: { collection: 'supervisores' } } })).toBe(false);
   });
 });
 

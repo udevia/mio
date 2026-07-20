@@ -1,16 +1,12 @@
 import { CollectionConfig } from "payload/types";
+import { crudAccess, publicAccess, hiddenUnless } from "../access";
 
 const Pages: CollectionConfig = {
   slug: "paginas",
-  access: {
-    read: (): boolean => true, // Everyone can read Media
-    update: ({ req: { user } }): boolean => user.pages.update,
-    create: ({ req: { user } }): boolean => user.pages.create,
-    delete: ({ req: { user } }): boolean => user.pages.delete,
-  },
+  access: crudAccess("catalog", { read: publicAccess }),
   admin: {
     useAsTitle: "title",
-    hidden: ({ user }: { user: any }) => !user?.menuConfig?.showUtils,
+    hidden: hiddenUnless("showUtils"),
   },
   fields: [
     {

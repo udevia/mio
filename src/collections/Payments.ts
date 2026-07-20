@@ -1,4 +1,5 @@
 import { CollectionConfig } from 'payload/types';
+import { crudAccess, hiddenUnless } from '../access';
 
 const PurchasesPayments: CollectionConfig = {
   slug: 'pagos-compras',
@@ -10,14 +11,9 @@ const PurchasesPayments: CollectionConfig = {
     useAsTitle: 'id',
     defaultColumns: ['cxp', 'date', 'totalAmountBase', 'supplier'],
     group: 'Finanzas',
-    hidden: ({ user }: { user: any }) => !user?.menuConfig?.showFinance,
+    hidden: hiddenUnless('showFinance'),
   },
-  access: {
-    read: ({ req: { user } }) => Boolean(user),
-    create: ({ req: { user } }) => Boolean(user),
-    update: ({ req: { user } }) => user?.collection === 'admins',
-    delete: ({ req: { user } }) => user?.collection === 'admins',
-  },
+  access: crudAccess('finance'),
   hooks: {
     afterChange: [
       async ({ doc, operation, req }) => {
@@ -40,7 +36,7 @@ const PurchasesPayments: CollectionConfig = {
               id: cxpId,
               data: {
                 pendingBalance: newBalance,
-                status: newStatus,
+                status: newStatus as any,
               }
             });
             console.log(`[Payments] CxP ${cxpId} actualizada. Nuevo saldo: ${newBalance}`);

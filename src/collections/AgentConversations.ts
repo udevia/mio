@@ -1,4 +1,5 @@
 import { CollectionConfig } from 'payload/types';
+import { hiddenUnless } from '../access';
 
 const AgentConversations: CollectionConfig = {
   slug: 'agent-conversations',
@@ -26,7 +27,7 @@ const AgentConversations: CollectionConfig = {
   admin: {
     useAsTitle: 'userId',
     defaultColumns: ['userId', 'messageCount', 'updatedAt'],
-    hidden: ({ user }: { user: any }) => !user?.menuConfig?.showAI,
+    hidden: hiddenUnless('showAI'),
   },
   fields: [
     {

@@ -1,4 +1,5 @@
 import { CollectionConfig } from 'payload/types';
+import { hiddenUnless } from '../access';
 
 const SellerBackups: CollectionConfig = {
   slug: 'seller-backups',
@@ -8,7 +9,7 @@ const SellerBackups: CollectionConfig = {
   },
   admin: {
     useAsTitle: 'vendedor',
-    hidden: ({ user }: { user: any }) => !user?.menuConfig?.showSales, // Oculto si no tienen permisos
+    hidden: hiddenUnless('showSales'),
   },
   access: {
     // Solo el vendedor correspondiente (o un admin) puede acceder a su propio respaldo

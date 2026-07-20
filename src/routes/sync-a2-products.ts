@@ -1,5 +1,6 @@
 import express, { Request, Response } from "express";
 import payload from "payload";
+import { logAudit } from '../hooks/audit';
 import axios from "axios";
 
 const router = express.Router();
@@ -117,10 +118,21 @@ async function syncProductsFromA2(): Promise<SyncResult> {
         // payload.update() haría un $set del documento completo, sobrescribiendo
         // el 'quantity' actualizado atómicamente por el Kardex (race condition).
         const productModel = (payload as any).collections['productos'].Model;
+        const oldPrice = existingProduct.docs[0].price;
         await productModel.updateOne(
           { _id: existingProduct.docs[0].id },
           { $set: { price: a2Product.precio } }
         );
+        // Auditoría: cambio de precio (mutación Mongo cruda, invisible a los hooks)
+        if (oldPrice !== a2Product.precio) {
+          logAudit({
+            collectionSlug: 'productos',
+            docId: String(existingProduct.docs[0].id),
+            operation: 'update',
+            changes: { price: { before: oldPrice ?? null, after: a2Product.precio ?? null } },
+            sourceOverride: 'a2_sync',
+          });
+        }
 
         // Si hay cambio de stock, registrar en Kardex
         if (Math.abs(delta) > 0.0001) {
@@ -133,7 +145,7 @@ async function syncProductsFromA2(): Promise<SyncResult> {
               quantity: Math.abs(delta),
               referenceDocument: 'Sincronización A2 Softway',
               notes: `Ajuste automático por sincronización externa (A2). Stock anterior ecommerce: ${currentStock}, Stock A2: ${newStock}`,
-            }
+            } as any
           });
           console.log(`[Sync A2] Kardex: Registrado ajuste de ${delta} para producto ${a2Product.codigo}`);
         }

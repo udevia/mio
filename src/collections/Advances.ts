@@ -1,4 +1,5 @@
 import { CollectionConfig } from 'payload/types';
+import { crudAccess } from '../access';
 
 const SupplierAdvances: CollectionConfig = {
   slug: 'anticipos-proveedores',
@@ -11,12 +12,7 @@ const SupplierAdvances: CollectionConfig = {
     defaultColumns: ['supplier', 'amount', 'balance', 'status', 'date'],
     group: 'Finanzas',
   },
-  access: {
-    read: ({ req: { user } }) => Boolean(user),
-    create: ({ req: { user } }) => Boolean(user),
-    update: ({ req: { user } }) => Boolean(user),
-    delete: ({ req: { user } }) => user?.collection === 'admins',
-  },
+  access: crudAccess('finance'),
   fields: [
     {
       name: 'supplier',

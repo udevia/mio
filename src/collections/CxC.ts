@@ -1,6 +1,7 @@
 import { CollectionConfig } from "payload/types";
 
 import { CurrencyCell, OrderCell, CustomerCell, VendedorCell, StatusCell } from "./cxc-components/CxCCells";
+import { can } from "../access";
 
 const CxC: CollectionConfig = {
   slug: "cxc",
@@ -18,15 +19,9 @@ const CxC: CollectionConfig = {
         { totalAmount: { greater_than: 0 } }
       ]
     }),
-    create: ({ req: { user } }) => false, // Solo se crean vía webhook de orders
-    update: ({ req: { user } }) => {
-      if (!user) return false;
-      return user.collection === 'admins'; // Solo admins/supervisores pueden actualizar o conciliar manualmente
-    },
-    delete: ({ req: { user } }) => {
-      if (!user) return false;
-      return user.collection === 'admins';
-    },
+    create: () => false, // Solo se crean vía webhook de orders
+    update: can('finance', 'update'),
+    delete: can('finance', 'delete'),
   },
   fields: [
     {

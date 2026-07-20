@@ -4,7 +4,7 @@ export const searchProductsForKommo = async (query: string, customerName: string
   try {
     // 1. Buscamos en la colección 'products' de tu Payload CMS
     const { docs: products } = await payload.find({
-      collection: 'products',
+      collection: 'productos',
       where: {
         and: [
           {
@@ -24,7 +24,7 @@ export const searchProductsForKommo = async (query: string, customerName: string
     /* istanbul ignore next -- inalcanzable (CASO A): la búsqueda usa limit 20, por lo que total nunca supera 20 */
     if (total > 20) {
       // Intentamos sacar marcas o categorías únicas de los resultados
-      const nombresMuestra = products.slice(0, 5).map(p => p.name.split(' ')[1] || p.name);
+      const nombresMuestra = products.slice(0, 5).map((p: any) => p.name?.split(' ')[1] || p.name);
 	  const sugerencias = nombresMuestra.filter((item, index) => nombresMuestra.indexOf(item) === index);
       
       return {
@@ -36,8 +36,8 @@ export const searchProductsForKommo = async (query: string, customerName: string
 
     // CASO B: Éxito (1 a 5 resultados)
     if (total > 0) {
-      const lista = products.slice(0, 5).map(p => 
-        `🥤 *${p.name.toUpperCase()}*\n💰 Precio: *$${p.price}*\n🔗 [Ver producto](https://tuweb.com/products/${p.slug})`
+      const lista = products.slice(0, 5).map((p: any) =>
+        `🥤 *${p.name?.toUpperCase()}*\n💰 Precio: *$${p.price}*\n🔗 [Ver producto](https://tuweb.com/products/${p.slug})`
       ).join('\n\n');
 
       return {

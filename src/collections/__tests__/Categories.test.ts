@@ -8,14 +8,14 @@ describe('Categories', () => {
     expect(await hook({ value: 'x', data: {} })).toBe('x');
   });
 
-  it('access: read público, escritura por permisos', () => {
+  it('access: read público, escritura por permisos', async () => {
     const { access } = Categories;
-    expect(access.read()).toBe(true);
-    expect(access.create({ req: { user: { categories: { create: true } } } })).toBe(true);
-    expect(access.update({ req: { user: {} } })).toBeUndefined();
+    expect(await access.read({ req: {} })).toBe(true);
+    expect(await access.create({ req: { user: { collection: 'admins', role: { permissions: { catalog: { create: true } } } } } })).toBe(true);
+    expect(await access.update({ req: { user: { collection: 'admins', role: { permissions: {} } } } })).toBe(false);
   });
 
   it('admin.hidden oculta si no hay permiso de inventario', () => {
-    expect(Categories.admin.hidden({ user: { menuConfig: { showInventory: false } } })).toBe(true);
+    expect(Categories.admin.hidden({ user: { collection: 'admins', role: { menuVisibility: { showInventory: false } } } })).toBe(true);
   });
 });

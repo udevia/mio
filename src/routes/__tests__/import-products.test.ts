@@ -60,7 +60,7 @@ describe('GET /products/verify-key', () => {
   });
 
   it('valid:true si el admin existe', async () => {
-    p.find.mockResolvedValue({ docs: [{ email: 'a@b.com', name: 'Adm', products: { create: true } }] });
+    p.find.mockResolvedValue({ docs: [{ email: 'a@b.com', name: 'Adm', collection: 'admins', role: { isSuperAdmin: true } }] });
     const res = makeRes();
     await h({ query: { apiKey: 'KEY123' } }, res);
     expect(res.json).toHaveBeenCalledWith(

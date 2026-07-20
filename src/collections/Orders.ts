@@ -9,6 +9,7 @@ import {
 import { NewOrden } from "../graphics/emails/new-orden";
 import { NewOrderForAdmin } from "../graphics/emails/new-order-admin";
 import { kommoIntegration } from "../services/kommo/kommo-integration";
+import { userCan, can, hiddenUnless } from "../access";
 
 // Utilidades de redondeo para evitar ruido visual
 const round2 = (val: any) => {
@@ -314,6 +315,7 @@ const beforeChangeHook: CollectionBeforeChangeHook = async ({
                 data: {
                   email: invoiceEmail,
                   password: invoiceDni, // DNI como contraseña
+                  dni: invoiceDni,
                   name: data.invoice.name || data.address?.name || "Cliente",
                   phone: data.invoice.phone || data.address?.phone || "",
                 },
@@ -1117,7 +1119,7 @@ const beforeDeleteHook: CollectionBeforeDeleteHook = async ({
 
       for (const productId of productIds) {
         if (!productId) continue;
-        const finalId = typeof productId === 'object' ? productId.id || productId._id : productId;
+        const finalId = typeof productId === 'object' ? productId.id || (productId as any)._id : productId;
 
         try {
           const prod = await req.payload.findByID({
@@ -1304,37 +1306,29 @@ const afterReadHook: CollectionAfterReadHook = async ({
 const Orders: CollectionConfig = {
   slug: "ordenes",
   access: {
-    read: ({ req: { user } }): boolean => {
-      // Supervisores, vendedores y admins pueden leer todas las órdenes
-      if (user?.collection === 'supervisores' || user?.collection === 'vendedores' || user?.collection === 'admins') {
-        return user?.orders?.read !== false; // Permitir si no está explícitamente deshabilitado
-      }
-      // Usuarios normales solo pueden leer sus propias órdenes
-      return user?.orders?.read || false;
+    read: async ({ req: { user } }) => {
+      if (user?.collection === 'supervisores' || user?.collection === 'vendedores') return true;
+      if (user?.collection === 'admins') return userCan(user, 'sales', 'read');
+      // Cliente autenticado: solo sus propias órdenes
+      if (user?.collection === 'users') return { user: { equals: user.id } };
+      return false;
     },
-    update: ({ req: { user } }): boolean => {
-      // Supervisores, vendedores y admins pueden actualizar todas las órdenes
-      if (user?.collection === 'supervisores' || user?.collection === 'vendedores' || user?.collection === 'admins') {
-        return user?.orders?.update !== false; // Permitir si no está explícitamente deshabilitado
-      }
-      // Usuarios normales solo pueden actualizar sus propias órdenes
-      return user?.orders?.update || false;
+    update: async ({ req: { user } }) => {
+      if (user?.collection === 'supervisores' || user?.collection === 'vendedores') return true;
+      if (user?.collection === 'admins') return userCan(user, 'sales', 'update');
+      if (user?.collection === 'users') return { user: { equals: user.id } };
+      return false;
     },
-    create: ({ req: { user } }): boolean => {
-      // Permitir creación a cualquier usuario autenticado (Fase 45.2)
-      if (user?.collection === 'users' || user?.collection === 'vendedores' || user?.collection === 'supervisores' || user?.collection === 'admins') {
-        return user?.orders?.create !== false; // Permitir si no está explícitamente bloqueado
-      }
+    create: async ({ req: { user } }) => {
+      if (user?.collection === 'users' || user?.collection === 'vendedores' || user?.collection === 'supervisores') return true;
+      if (user?.collection === 'admins') return userCan(user, 'sales', 'create');
       return false; // Denegar si no hay sesión
     },
-    delete: ({ req: { user } }): boolean => {
-      // Solo admins pueden eliminar órdenes
-      return user?.collection === 'admins' && (user?.orders?.delete || true);
-    },
+    delete: can('sales', 'delete'),
   },
   admin: {
     useAsTitle: "number",
-    hidden: ({ user }: { user: any }) => !user?.menuConfig?.showSales,
+    hidden: hiddenUnless('showSales'),
   },
   hooks: {
     beforeChange: [beforeChangeHook],
