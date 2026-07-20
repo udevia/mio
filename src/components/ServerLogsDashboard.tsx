@@ -5,7 +5,7 @@ const STATUS_COLORS: Record<string, string> = { "2xx": "#2f9e44", "3xx": "#1971c
 
 // minWidth:0 permite que la tarjeta encoja dentro de grid/flex (si no, el contenido
 // ancho la infla); overflowX:auto contiene tablas/pre anchos SIN romper la página.
-const card: React.CSSProperties = { background: "#fff", border: "1px solid #e5e5e5", borderRadius: 8, padding: 16, boxShadow: "0 1px 3px rgba(0,0,0,0.04)", minWidth: 0, overflowX: "auto", boxSizing: "border-box" };
+const card: React.CSSProperties = { background: "#fff", color: "#1f2937", border: "1px solid #e5e5e5", borderRadius: 8, padding: 16, boxShadow: "0 1px 3px rgba(0,0,0,0.04)", minWidth: 0, overflowX: "auto", boxSizing: "border-box" };
 const th: React.CSSProperties = { padding: "8px 10px", textAlign: "left", borderBottom: "2px solid #eee", fontSize: 12, color: "#666", whiteSpace: "nowrap" };
 const td: React.CSSProperties = { padding: "8px 10px", borderBottom: "1px solid #f0f0f0", fontSize: 13, wordBreak: "break-word" };
 
@@ -68,7 +68,7 @@ const ServerLogsDashboard: React.FC = () => {
   const statusTotal = metrics ? Object.values(metrics.statusDist).reduce((a: number, b: any) => a + b, 0) as number : 0;
 
   return (
-    <div style={{ padding: 32, fontFamily: "sans-serif", background: "#f7f7f8", minHeight: "100vh", maxWidth: "100%", overflowX: "hidden", boxSizing: "border-box" }}>
+    <div style={{ padding: 32, fontFamily: "sans-serif", background: "#f7f7f8", color: "#1f2937", minHeight: "100vh", maxWidth: "100%", overflowX: "hidden", boxSizing: "border-box" }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 20, flexWrap: "wrap", gap: 12 }}>
         <h1 style={{ margin: 0 }}>📈 Monitor del servidor</h1>
         <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
