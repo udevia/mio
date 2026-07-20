@@ -103,9 +103,20 @@ export function logAudit(entry: {
 // Hooks de auditoría para una colección
 function auditHooksFor(slug: string) {
   return {
+    // Detecta campos sensibles en el input (no aparecen en doc/previousDoc, p.ej. password)
+    // para poder auditar QUE cambiaron, sin el valor.
+    beforeChange: async ({ data, req }: any) => {
+      const sens = Object.keys(data || {}).filter((k) => SENSITIVE.has(k));
+      if (sens.length && req) req.__auditSensitive = sens;
+      return data;
+    },
     afterChange: async ({ doc, previousDoc, operation, req }: any) => {
       const changes = operation === "create" ? computeDiff({}, doc) : computeDiff(previousDoc, doc);
-      if (Object.keys(changes).length === 0) return doc; // update sin cambios reales → no registrar
+      // Campos sensibles tocados → registrar enmascarados (nunca el valor)
+      for (const f of (req?.__auditSensitive as string[] | undefined) || []) {
+        changes[f] = { before: "***", after: "***" };
+      }
+      if (Object.keys(changes).length === 0) return doc; // sin cambios reales → no registrar
       logAudit({ collectionSlug: slug, docId: doc?.id, operation, req, changes });
       return doc;
     },
@@ -127,6 +138,7 @@ export function withAuditHooks(collections: CollectionConfig[]): CollectionConfi
       ...col,
       hooks: {
         ...h,
+        beforeChange: [...(h.beforeChange || []), audit.beforeChange],
         afterChange: [...(h.afterChange || []), audit.afterChange],
         afterDelete: [...(h.afterDelete || []), audit.afterDelete],
       },

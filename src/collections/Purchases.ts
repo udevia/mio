@@ -1,5 +1,6 @@
 import { CollectionConfig } from 'payload/types';
 import payload from 'payload';
+import { logAudit } from '../hooks/audit';
 import PrintPurchaseButton from '../components/PrintPurchaseButton';
 import PriceUtilitySync from '../components/PriceUtilitySync';
 import { crudAccess, hiddenUnless } from '../access';
@@ -11,6 +12,10 @@ const safeUpdateProductField = async (payloadRef: any, productId: string, setDat
   const update: any = { $set: setData };
   if (addToSetData) update.$addToSet = addToSetData;
   await productModel.updateOne({ _id: productId }, update);
+  // Auditoría: escritura Mongo cruda (bypass de hooks). Registra qué campos se tocaron.
+  const changes: Record<string, any> = {};
+  for (const k of Object.keys(setData || {})) changes[k] = { after: setData[k] };
+  logAudit({ collectionSlug: 'productos', docId: String(productId), operation: 'update', changes, sourceOverride: 'raw_mongo' });
 };
 
 const round2 = (val: any) => {
@@ -372,6 +377,11 @@ const Purchases: CollectionConfig = {
                 { _id: doc.id },
                 { $set: { status: 'draft', cxpIndexed: false } }
               );
+              logAudit({
+                collectionSlug: 'compras', docId: String(doc.id), operation: 'update', req,
+                changes: { status: { before: 'completed', after: 'draft' }, cxpIndexed: { after: false } },
+                sourceOverride: 'raw_mongo',
+              });
               console.error(`[Purchases] Compra ${doc.invoiceNumber || doc.id} revertida a 'draft' tras fallo.`);
             } catch (revertErr) {
               console.error(`[Purchases] No se pudo revertir la compra a 'draft':`, revertErr);
