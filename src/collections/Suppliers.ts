@@ -8,6 +8,7 @@ const Suppliers: CollectionConfig = {
     plural: 'Proveedores',
   },
   admin: {
+    group: 'Compras',
     useAsTitle: 'name',
     defaultColumns: ['name', 'docNumber', 'email', 'phone'],
     hidden: hiddenUnless('showPurchasing'),

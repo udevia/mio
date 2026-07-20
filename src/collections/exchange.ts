@@ -12,6 +12,7 @@ const Exchange: CollectionConfig = {
   labels: { singular: "tasa de cambio", plural: "tasas de cambio" },
   access: crudAccess("sales", { read: publicAccess }),
   admin: {
+    group: 'Configuración',
     useAsTitle: "name",
     hidden: hiddenUnless("showFinance"),
   },

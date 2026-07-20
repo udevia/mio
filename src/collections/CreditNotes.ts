@@ -10,7 +10,7 @@ const SupplierCreditNotes: CollectionConfig = {
   admin: {
     useAsTitle: 'id',
     defaultColumns: ['supplier', 'amount', 'type', 'date', 'cxp'],
-    group: 'Finanzas',
+    group: 'Cuentas por pagar',
   },
   access: crudAccess('finance'),
   hooks: {

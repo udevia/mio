@@ -59,7 +59,7 @@ const Roles: CollectionConfig = {
   labels: { singular: "Rol", plural: "Roles" },
   admin: {
     useAsTitle: "name",
-    group: "Administración",
+    group: "Sistema",
     description:
       "Roles de acceso del panel. Los permisos aplican a los administradores que tengan asignado el rol.",
   },

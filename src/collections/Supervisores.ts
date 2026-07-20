@@ -46,6 +46,7 @@ const Supervisores: CollectionConfig = {
     },
   },
   admin: {
+    group: 'Fuerza de ventas',
     useAsTitle: "name",
     hidden: hiddenUnless("showAdmin"),
   },

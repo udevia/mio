@@ -41,6 +41,7 @@ const Admins: CollectionConfig = {
     },
   },
   admin: {
+    group: 'Sistema',
     useAsTitle: "email",
     hidden: hiddenUnless("showAdmin"),
   },

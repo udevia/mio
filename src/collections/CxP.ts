@@ -10,7 +10,7 @@ const CxP: CollectionConfig = {
   admin: {
     useAsTitle: 'purchase',
     defaultColumns: ['purchase', 'supplier', 'totalAmount', 'pendingBalance', 'status'],
-    group: 'Finanzas',
+    group: 'Cuentas por pagar',
     hidden: hiddenUnless('showFinance'),
   },
   access: crudAccess('finance'),

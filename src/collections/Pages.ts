@@ -5,6 +5,7 @@ const Pages: CollectionConfig = {
   slug: "paginas",
   access: crudAccess("catalog", { read: publicAccess }),
   admin: {
+    group: 'Catálogo',
     useAsTitle: "title",
     hidden: hiddenUnless("showUtils"),
   },

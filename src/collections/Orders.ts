@@ -1327,6 +1327,7 @@ const Orders: CollectionConfig = {
     delete: can('sales', 'delete'),
   },
   admin: {
+    group: 'Ventas',
     useAsTitle: "number",
     hidden: hiddenUnless('showSales'),
   },

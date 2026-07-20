@@ -167,6 +167,7 @@ const Users: CollectionConfig = {
     depth: 5,
   },
   admin: {
+    group: 'Clientes',
     useAsTitle: "email",
     hidden: hiddenUnless("showSales"),
   },

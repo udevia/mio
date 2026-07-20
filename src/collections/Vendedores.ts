@@ -51,6 +51,7 @@ const Vendedores: CollectionConfig = {
     },
   },
   admin: {
+    group: 'Fuerza de ventas',
     useAsTitle: "email",
     hidden: hiddenUnless("showAdmin"),
   },

@@ -6,6 +6,7 @@ const statusOrders: CollectionConfig = {
   labels: { singular: "Estado de orden", plural: "Estados de ordenes" },
   access: crudAccess("sales", { read: publicAccess }),
   admin: {
+    group: 'Ventas',
     useAsTitle: "name",
   },
   fields: [

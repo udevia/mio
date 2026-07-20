@@ -25,6 +25,7 @@ const AgentConversations: CollectionConfig = {
     },
   },
   admin: {
+    group: 'CRM',
     useAsTitle: 'userId',
     defaultColumns: ['userId', 'messageCount', 'updatedAt'],
     hidden: hiddenUnless('showAI'),

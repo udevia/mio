@@ -10,6 +10,7 @@ const Tags: CollectionConfig = {
   slug: "etiquetas",
   access: crudAccess("catalog", { read: publicAccess }),
   admin: {
+    group: 'Catálogo',
     useAsTitle: "title",
     hidden: hiddenUnless("showInventory"),
   },

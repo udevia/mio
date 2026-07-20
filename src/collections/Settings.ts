@@ -8,6 +8,7 @@ const Settings: CollectionConfig = {
     plural: "Configuraciones" 
   },
   admin: {
+    group: 'Configuración',
     useAsTitle: "name",
     description: "Configuración general de la tienda",
     hidden: hiddenUnless("showAdmin"),

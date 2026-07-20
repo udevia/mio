@@ -10,7 +10,7 @@ const PurchasesPayments: CollectionConfig = {
   admin: {
     useAsTitle: 'id',
     defaultColumns: ['cxp', 'date', 'totalAmountBase', 'supplier'],
-    group: 'Finanzas',
+    group: 'Cuentas por pagar',
     hidden: hiddenUnless('showFinance'),
   },
   access: crudAccess('finance'),

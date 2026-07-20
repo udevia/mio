@@ -10,7 +10,7 @@ const FinancialDocuments: CollectionConfig = {
   },
   admin: {
     useAsTitle: 'filename',
-    group: 'Finanzas',
+    group: 'Cuentas por pagar',
     description: 'Bóveda de documentos sensibles (Facturas, Pagos, Retenciones). Acceso restringido.',
     hidden: hiddenUnless('showFinance'),
   },

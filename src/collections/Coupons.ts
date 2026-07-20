@@ -15,6 +15,7 @@ const Coupons: CollectionConfig = {
   slug: "cupones",
   access: crudAccess("sales", { read: publicAccess }),
   admin: {
+    group: 'Ventas',
     useAsTitle: "code",
     defaultColumns: ["code", "type", "value", "usedCount", "isActive", "expiresAt"],
     hidden: hiddenUnless("showUtils"),

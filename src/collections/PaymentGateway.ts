@@ -11,6 +11,7 @@ const paymentsGateway: CollectionConfig = {
   labels: { singular: "Medio de pago", plural: "Medios de pago" },
   access: crudAccess("sales", { read: publicAccess }),
   admin: {
+    group: 'Configuración',
     useAsTitle: "name",
   },
   fields: [

@@ -7,6 +7,7 @@ const Invoices: CollectionConfig = {
   // Lectura y creación públicas: el checkout de invitados crea datos de facturación.
   access: crudAccess("sales", { read: publicAccess, create: publicAccess }),
   admin: {
+    group: 'Ventas',
     useAsTitle: "name",
     hidden: hiddenUnless("showSales"),
   },

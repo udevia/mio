@@ -10,6 +10,7 @@ const Categories: CollectionConfig = {
   slug: "categorias",
   access: crudAccess("catalog", { read: publicAccess }),
   admin: {
+    group: 'Catálogo',
     useAsTitle: "name",
     hidden: hiddenUnless("showInventory"),
   },

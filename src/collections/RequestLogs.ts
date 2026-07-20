@@ -8,7 +8,7 @@ const RequestLogs: CollectionConfig = {
   labels: { singular: "Petición", plural: "Auditoría (peticiones)" },
   admin: {
     useAsTitle: "path",
-    group: "Administración",
+    group: "Sistema",
     defaultColumns: ["timestamp", "method", "path", "statusCode", "durationMs", "actorLabel"],
     description: "Peticiones HTTP al backend (retención 90 días).",
   },

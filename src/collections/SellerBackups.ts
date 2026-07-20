@@ -8,6 +8,7 @@ const SellerBackups: CollectionConfig = {
     plural: 'Copias de Seguridad App',
   },
   admin: {
+    group: 'Fuerza de ventas',
     useAsTitle: 'vendedor',
     hidden: hiddenUnless('showSales'),
   },

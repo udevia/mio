@@ -23,6 +23,7 @@ export type MediaType = {
 const Media: CollectionConfig = {
   slug: 'media',
   admin: {
+    group: 'Catálogo',
     hidden: hiddenUnless('showUtils'),
   },
   access: crudAccess('media', { read: publicAccess }),

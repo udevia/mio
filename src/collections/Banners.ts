@@ -4,6 +4,7 @@ import { crudAccess, publicAccess } from '../access';
 const Banners: CollectionConfig = {
   slug: 'banners',
   admin: {
+    group: 'Catálogo',
     useAsTitle: 'title',
     defaultColumns: ['title', 'isActive', 'clicks'],
   },

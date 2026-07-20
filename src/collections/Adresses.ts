@@ -13,6 +13,7 @@ const Addresses: CollectionConfig = {
   // read/create públicos: guest checkout crea/lee direcciones sin sesión
   access: crudAccess("customers", { read: publicAccess, create: publicAccess }),
   admin: {
+    group: 'Clientes',
     useAsTitle: "name",
     hidden: hiddenUnless("showSales"),
   },

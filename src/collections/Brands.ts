@@ -9,7 +9,7 @@ const Brands: CollectionConfig = {
   },
   admin: {
     useAsTitle: 'name',
-    group: 'Inventario',
+    group: 'Catálogo',
   },
   access: crudAccess('catalog', { read: publicAccess }),
   fields: [
