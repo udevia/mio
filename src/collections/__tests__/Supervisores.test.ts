@@ -36,11 +36,6 @@ describe('Supervisores', () => {
     expect(typeof fp.generateEmailHTML(args)).toBe('string');
   });
 
-  it('hidden depende de showAdmin', () => {
-    const hidden = Supervisores.admin!.hidden as any;
-    expect(hidden({ user: { collection: 'supervisores' } })).toBe(true);
-    expect(hidden({ user: { collection: 'admins', role: { menuVisibility: { showAdmin: true } } } })).toBe(false);
-  });
 
   it('hooks: beforeChange devuelve data, afterChange envía email', async () => {
     const before = getHook(Supervisores, 'beforeChange');

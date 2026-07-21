@@ -8,9 +8,11 @@ describe('Addresses', () => {
 
   const a = async (fn: any, req: any) => fn(req);
 
-  it('read siempre true (público)', async () => {
+  it('read: público para storefront, gateado por rol para admins', async () => {
     expect(await a(Addresses.access!.read!, { req: { user: undefined } })).toBe(true);
-    expect(await a(Addresses.access!.read!, { req: { user: { collection: 'admins', role: { permissions: {} } } } })).toBe(true);
+    expect(await a(Addresses.access!.read!, { req: { user: { collection: 'users' } } })).toBe(true);
+    expect(await a(Addresses.access!.read!, { req: { user: { collection: 'admins', role: { permissions: { customers: { read: true } } } } } })).toBe(true);
+    expect(await a(Addresses.access!.read!, { req: { user: { collection: 'admins', role: { permissions: {} } } } })).toBe(false);
   });
 
   it('create: guest permitido y con permisos', async () => {
@@ -24,9 +26,4 @@ describe('Addresses', () => {
     expect(await a(Addresses.access!.delete!, { req: { user: { collection: 'admins', role: { permissions: {} } } } })).toBe(false);
   });
 
-  it('hidden depende de showSales', () => {
-    const hidden = Addresses.admin!.hidden as any;
-    expect(hidden({ user: { collection: 'admins', role: { menuVisibility: { showSales: false } } } })).toBe(true);
-    expect(hidden({ user: { collection: 'admins', role: { menuVisibility: { showSales: true } } } })).toBe(false);
-  });
 });

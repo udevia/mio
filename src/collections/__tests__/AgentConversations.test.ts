@@ -19,11 +19,6 @@ describe('AgentConversations', () => {
     expect(await a(AgentConversations.access!.read!, { collection: 'admins', role: { permissions: {} } })).toBe(false);
   });
 
-  it('hidden depende de showAI', () => {
-    const hidden = AgentConversations.admin!.hidden as any;
-    expect(hidden({ user: { collection: 'vendedores' } })).toBe(true);
-    expect(hidden({ user: { collection: 'admins', role: { menuVisibility: { showAI: true } } } })).toBe(false);
-  });
 
   it('beforeChange calcula messageCount', async () => {
     const hook = getHook(AgentConversations, 'beforeChange');

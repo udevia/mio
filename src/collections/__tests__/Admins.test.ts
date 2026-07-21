@@ -19,11 +19,6 @@ describe('Admins config', () => {
     expect(typeof fp.generateEmailHTML(args)).toBe('string');
   });
 
-  it('admin.hidden depende de menuVisibility.showAdmin', () => {
-    const hidden = Admins.admin!.hidden as any;
-    expect(hidden({ user: { collection: 'admins', role: { menuVisibility: { showAdmin: false } } } })).toBe(true);
-    expect(hidden({ user: { collection: 'admins', role: { menuVisibility: { showAdmin: true } } } })).toBe(false);
-  });
 
   it('tiene campo name requerido', () => {
     expect(findField(Admins, 'name').required).toBe(true);

@@ -1,25 +1,13 @@
 import { CollectionConfig, Field } from "payload/types";
 import { RESOURCES, isSuperAdmin, can, invalidateRoleCache } from "../access";
+import RolePermissionMatrix from "../components/RolePermissionMatrix";
 
-const RESOURCE_LABELS: Record<string, string> = {
-  catalog: "📦 Catálogo (Productos, Categorías, Marcas, Etiquetas, Banners, Páginas)",
-  sales: "💰 Ventas (Órdenes, Estados, Cupones, Facturas, Tasa, Medios de pago)",
-  inventory: "🏭 Inventario (Lotes, Movimientos, Ajustes, Traslados, Transformaciones)",
-  purchasing: "🛒 Compras (Proveedores, O.C., Compras, Recepciones)",
-  finance: "💵 Finanzas (CxP, CxC, Pagos, Retenciones, Anticipos, Notas de crédito)",
-  customers: "👥 Clientes (Usuarios, Direcciones)",
-  admin: "⚙️ Administración (Admins, Vendedores, Supervisores, Settings, Roles)",
-  media: "🖼️ Multimedia",
-  reports: "📊 Reportes",
-  tools: "🛠️ Herramientas (Imports, Fixes, Lotes, Picking)",
-};
-
-// Un grupo de checkboxes CRUD por recurso — Payload autogenera la UI de matriz.
+// Estructura de datos de la matriz (un grupo CRUD por recurso). La UI la pinta el
+// componente grid RolePermissionMatrix; estos campos definen el schema/tipos.
 const permissionFields: Field[] = RESOURCES.map(
   (resource): Field => ({
     type: "group",
     name: resource,
-    label: RESOURCE_LABELS[resource] ?? resource,
     fields: [
       {
         type: "row",
@@ -27,14 +15,6 @@ const permissionFields: Field[] = RESOURCES.map(
           (op): Field => ({
             type: "checkbox",
             name: op,
-            label:
-              op === "create"
-                ? "Crear"
-                : op === "read"
-                ? "Leer"
-                : op === "update"
-                ? "Actualizar"
-                : "Eliminar",
             defaultValue: false, // defaults seguros: rol nuevo = sin permisos
             admin: { width: "25%" },
           })
@@ -44,22 +24,11 @@ const permissionFields: Field[] = RESOURCES.map(
   })
 );
 
-const MENU_FLAGS: Array<{ name: string; label: string }> = [
-  { name: "showInventory", label: "📦 Inventario" },
-  { name: "showSales", label: "💰 Ventas" },
-  { name: "showPurchasing", label: "🛒 Compras" },
-  { name: "showFinance", label: "💵 Finanzas" },
-  { name: "showAI", label: "🤖 Agente IA" },
-  { name: "showUtils", label: "🛠️ Utilidades" },
-  { name: "showAdmin", label: "⚙️ Configuración" },
-];
-
 const Roles: CollectionConfig = {
   slug: "roles",
   labels: { singular: "Rol", plural: "Roles" },
   admin: {
     useAsTitle: "name",
-    group: "Administración",
     description:
       "Roles de acceso del panel. Los permisos aplican a los administradores que tengan asignado el rol.",
   },
@@ -110,21 +79,9 @@ const Roles: CollectionConfig = {
     },
     {
       type: "group",
-      name: "menuVisibility",
-      label: "Visibilidad de menú (solo cosmético — el acceso real lo da la matriz)",
-      fields: MENU_FLAGS.map(
-        (f): Field => ({
-          type: "checkbox",
-          name: f.name,
-          label: f.label,
-          defaultValue: true,
-        })
-      ),
-    },
-    {
-      type: "group",
       name: "permissions",
       label: "Matriz de permisos",
+      admin: { components: { Field: RolePermissionMatrix } },
       fields: permissionFields,
     },
   ],

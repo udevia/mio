@@ -1,5 +1,5 @@
 import { CollectionConfig } from 'payload/types';
-import { crudAccess, hiddenUnless } from '../access';
+import { crudAccess } from '../access';
 
 const InventoryLots: CollectionConfig = {
   slug: 'inventory-lots',
@@ -10,8 +10,6 @@ const InventoryLots: CollectionConfig = {
   admin: {
     useAsTitle: 'lotNumber',
     defaultColumns: ['product', 'lotNumber', 'expiryDate', 'warehouse', 'quantity'],
-    group: 'Inventario',
-    hidden: hiddenUnless('showInventory'),
   },
   access: crudAccess('inventory'),
   fields: [

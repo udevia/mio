@@ -1,5 +1,5 @@
 import { CollectionConfig } from 'payload/types';
-import { crudAccess, hiddenUnless } from '../access';
+import { crudAccess } from '../access';
 
 const PurchasesPayments: CollectionConfig = {
   slug: 'pagos-compras',
@@ -10,8 +10,6 @@ const PurchasesPayments: CollectionConfig = {
   admin: {
     useAsTitle: 'id',
     defaultColumns: ['cxp', 'date', 'totalAmountBase', 'supplier'],
-    group: 'Finanzas',
-    hidden: hiddenUnless('showFinance'),
   },
   access: crudAccess('finance'),
   hooks: {

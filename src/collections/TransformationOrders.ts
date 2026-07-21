@@ -11,7 +11,6 @@ const TransformationOrders: CollectionConfig = {
   admin: {
     useAsTitle: 'id',
     defaultColumns: ['id', 'createdAt', 'status', 'totalItems'],
-    group: 'Inventario',
     components: {
       views: {
         List: InventoryTransformer,

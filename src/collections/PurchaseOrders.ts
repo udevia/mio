@@ -1,6 +1,6 @@
 import { CollectionConfig } from 'payload/types';
 import PrintOCButton from '../components/PrintOCButton';
-import { crudAccess, hiddenUnless } from '../access';
+import { crudAccess } from '../access';
 
 const round2 = (val: any) => {
   const num = Number(val);
@@ -15,9 +15,7 @@ const PurchaseOrders: CollectionConfig = {
   },
   admin: {
     useAsTitle: 'searchTitle',
-    group: 'Compras',
     defaultColumns: ['poNumber', 'supplier', 'date', 'totalAmount', 'status'],
-    hidden: hiddenUnless('showPurchasing'),
   },
   access: crudAccess('purchasing'),
   hooks: {

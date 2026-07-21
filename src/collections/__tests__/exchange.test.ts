@@ -15,8 +15,4 @@ describe('exchange', () => {
     expect(await access.create({ req: { user: { collection: 'admins', role: { permissions: {} } } } })).toBe(false);
   });
 
-  it('admin.hidden oculta si no hay permiso de finanzas', () => {
-    expect(Exchange.admin.hidden({ user: { collection: 'admins', role: { menuVisibility: { showFinance: false } } } })).toBe(true);
-    expect(Exchange.admin.hidden({ user: { collection: 'admins', role: { menuVisibility: { showFinance: true } } } })).toBe(false);
-  });
 });

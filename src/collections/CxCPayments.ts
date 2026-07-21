@@ -131,7 +131,6 @@ const CxCPayments: CollectionConfig = {
   slug: "cxc-payments",
   admin: {
     useAsTitle: "reference",
-    group: "Ventas",
     description: "Registro de Abonos y Conciliaciones a CxC",
   },
   access: {

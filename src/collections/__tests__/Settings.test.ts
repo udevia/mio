@@ -18,11 +18,6 @@ describe('Settings', () => {
     }
   });
 
-  it('hidden depende de showAdmin', () => {
-    const hidden = Settings.admin!.hidden as any;
-    expect(hidden({ user: { collection: 'admins', role: { menuVisibility: { showAdmin: false } } } })).toBe(true);
-    expect(hidden({ user: { collection: 'admins', role: { menuVisibility: { showAdmin: true } } } })).toBe(false);
-  });
 
   it('condition de donationText según enableDonation', () => {
     const cond = findField(Settings, 'donationText').admin.condition as any;

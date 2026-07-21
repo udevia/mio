@@ -18,9 +18,4 @@ describe('Suppliers', () => {
     expect(await a.delete({ req: { user: null } })).toBe(false);
   });
 
-  it('admin.hidden segun showPurchasing', () => {
-    const h = (Suppliers.admin as any).hidden;
-    expect(h({ user: { collection: 'admins', role: { menuVisibility: { showPurchasing: true } } } })).toBe(false);
-    expect(h({ user: { collection: 'admins', role: { menuVisibility: { showPurchasing: false } } } })).toBe(true);
-  });
 });

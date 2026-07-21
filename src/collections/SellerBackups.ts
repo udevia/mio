@@ -1,5 +1,5 @@
 import { CollectionConfig } from 'payload/types';
-import { hiddenUnless, userCan } from '../access';
+import { userCan } from '../access';
 
 const SellerBackups: CollectionConfig = {
   slug: 'seller-backups',
@@ -9,7 +9,6 @@ const SellerBackups: CollectionConfig = {
   },
   admin: {
     useAsTitle: 'vendedor',
-    hidden: hiddenUnless('showSales'),
   },
   access: {
     // Solo el vendedor correspondiente (o un admin con permiso de fuerza de ventas)

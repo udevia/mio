@@ -2,194 +2,82 @@ import React from "react";
 import { NavLink } from "react-router-dom";
 import { useAuth } from "payload/components/utilities";
 
+// ponytail: un solo Tool/Group reutilizado por todas las secciones
+const Tool: React.FC<{ to: string; label: string; color?: string }> = ({ to, label, color }) => (
+  <NavLink
+    to={to}
+    activeClassName="active"
+    className="nav__link"
+    style={{ textDecoration: "none", ...(color ? { color, fontWeight: "bold" } : {}) }}
+  >
+    <span className="nav__link-indicator" />
+    <span className="nav__link-label">{label}</span>
+  </NavLink>
+);
+
+const Group: React.FC<{ title: string; children: React.ReactNode }> = ({ title, children }) => (
+  <div className="nav__group" style={{ marginTop: "20px" }}>
+    <h3 className="nav__label">{title}</h3>
+    <nav className="nav__wrap">{children}</nav>
+  </div>
+);
+
 const AfterNav: React.FC = () => {
   const { user }: any = useAuth();
-  
-  const menu = user?.role?.menuVisibility;
-  const showPurchasing = menu?.showPurchasing !== false;
-  const showInventory = menu?.showInventory !== false;
-  const showUtils = menu?.showUtils !== false;
-  const showAdmin = menu?.showAdmin !== false;
-  const isSuperAdmin = user?.role?.isSuperAdmin === true;
+  const role = user?.role;
+  // Mismo criterio que el menú de colecciones: ve la sección sii puede leer el recurso.
+  const can = (resource: string): boolean =>
+    role?.isSuperAdmin === true || role?.permissions?.[resource]?.read === true;
 
   return (
     <div className="after-nav">
-      {/* Grupo Compras Personalizado para Respetar el Orden Solicitado */}
-      {showPurchasing && (
-        <div className="nav__group" style={{ marginTop: "20px" }}>
-          <h3 className="nav__label">Compras</h3>
-          <nav className="nav__wrap">
-            <NavLink
-              to="/admin/purchase-suggestion"
-              activeClassName="active"
-              className="nav__link"
-              style={{ textDecoration: "none", color: '#059669', fontWeight: 'bold' }}
-            >
-              <span className="nav__link-indicator" />
-              <span className="nav__link-label">💡 Sugerido inteligente</span>
-            </NavLink>
-            <NavLink
-              to="/admin/collections/purchase-orders"
-              activeClassName="active"
-              className="nav__link"
-              style={{ textDecoration: "none" }}
-            >
-              <span className="nav__link-indicator" />
-              <span className="nav__link-label">Orden de compra</span>
-            </NavLink>
-            <NavLink
-              to="/admin/collections/receptions"
-              activeClassName="active"
-              className="nav__link"
-              style={{ textDecoration: "none" }}
-            >
-              <span className="nav__link-indicator" />
-              <span className="nav__link-label">Recepcion de compra</span>
-            </NavLink>
-            <NavLink
-              to="/admin/reception-tool"
-              activeClassName="active"
-              className="nav__link"
-              style={{ textDecoration: "none", color: '#228be6', fontWeight: 'bold' }}
-            >
-              <span className="nav__link-indicator" />
-              <span className="nav__link-label">📥 Herramienta de Recepción</span>
-            </NavLink>
-            <NavLink
-              to="/admin/purchase-tool"
-              activeClassName="active"
-              className="nav__link"
-              style={{ textDecoration: "none", color: '#e67700', fontWeight: 'bold' }}
-            >
-              <span className="nav__link-indicator" />
-              <span className="nav__link-label">🛒 Carga de Compra PRO</span>
-            </NavLink>
-            <NavLink
-              to="/admin/collections/compras"
-              activeClassName="active"
-              className="nav__link"
-              style={{ textDecoration: "none" }}
-            >
-              <span className="nav__link-indicator" />
-              <span className="nav__link-label">Compra de mercancia</span>
-            </NavLink>
-          </nav>
-        </div>
+      {can("sales") && (
+        <Group title="Ventas">
+          <Tool to="/admin/globals/pos" label="Punto de Venta (POS)" />
+        </Group>
       )}
 
-      {/* Otras Herramientas */}
-      <div className="nav__group" style={{ marginTop: "20px" }}>
-        <h3 className="nav__label">Utilidades</h3>
-        <nav className="nav__wrap">
-          <NavLink
-            to="/admin/globals/pos"
-            activeClassName="active"
-            className="nav__link"
-            style={{ textDecoration: "none" }}
-          >
-            <span className="nav__link-indicator" />
-            <span className="nav__link-label">Punto de Venta (POS)</span>
-          </NavLink>
-          
-          {showInventory && (
-            <>
-              <NavLink
-                to="/admin/kardex-report"
-                activeClassName="active"
-                className="nav__link"
-                style={{ textDecoration: "none" }}
-              >
-                <span className="nav__link-indicator" />
-                <span className="nav__link-label">Reporte Kardex</span>
-              </NavLink>
-              <NavLink
-                to="/admin/expiry-report"
-                activeClassName="active"
-                className="nav__link"
-                style={{ textDecoration: "none", color: '#d9480f', fontWeight: 'bold' }}
-              >
-                <span className="nav__link-indicator" />
-                <span className="nav__link-label">📅 Vencimiento de Lotes</span>
-              </NavLink>
-              <NavLink
-                to="/admin/lot-regularizer"
-                activeClassName="active"
-                className="nav__link"
-                style={{ textDecoration: "none", color: '#7048e8', fontWeight: 'bold' }}
-              >
-                <span className="nav__link-indicator" />
-                <span className="nav__link-label">🧬 Regularizar Lotes</span>
-              </NavLink>
-            </>
+      {can("inventory") && (
+        <Group title="Inventario">
+          <Tool to="/admin/kardex-report" label="Reporte Kardex" />
+          <Tool to="/admin/expiry-report" label="📅 Vencimiento de Lotes" color="#d9480f" />
+          <Tool to="/admin/lot-regularizer" label="🧬 Regularizar Lotes" color="#7048e8" />
+          <Tool to="/admin/warehouse-picking" label="📦 Despacho (Picking)" color="#40c057" />
+        </Group>
+      )}
+
+      {can("purchasing") && (
+        <Group title="Compras">
+          <Tool to="/admin/purchase-suggestion" label="💡 Sugerido inteligente" color="#059669" />
+          <Tool to="/admin/collections/purchase-orders" label="Orden de compra" />
+          <Tool to="/admin/collections/receptions" label="Recepcion de compra" />
+          <Tool to="/admin/reception-tool" label="📥 Herramienta de Recepción" color="#228be6" />
+          <Tool to="/admin/purchase-tool" label="🛒 Carga de Compra PRO" color="#e67700" />
+          <Tool to="/admin/collections/compras" label="Compra de mercancia" />
+        </Group>
+      )}
+
+      {can("finance") && (
+        <Group title="Cuentas por pagar">
+          <Tool to="/admin/supplier-payments" label="💳 Pagar a Proveedor" color="#e67700" />
+          <Tool to="/admin/cxp-aging" label="📅 Vencimientos CxP" color="#e67700" />
+        </Group>
+      )}
+
+      {can("config") && (
+        <Group title="Configuración">
+          <Tool to="/admin/reporting" label="📊 Módulo de Reportes" color="#228be6" />
+        </Group>
+      )}
+
+      {can("system") && (
+        <Group title="Sistema">
+          <Tool to="/admin/create-user" label="👤 Gestión de usuarios" color="#1971c2" />
+          {role?.isSuperAdmin === true && (
+            <Tool to="/admin/server-logs" label="📈 Monitor del servidor" color="#7048e8" />
           )}
-
-          {showUtils && (
-            <NavLink
-              to="/admin/reporting"
-              activeClassName="active"
-              className="nav__link"
-              style={{ textDecoration: "none", color: '#228be6', fontWeight: 'bold' }}
-            >
-              <span className="nav__link-indicator" />
-              <span className="nav__link-label">📊 Módulo de Reportes</span>
-            </NavLink>
-          )}
-
-          <NavLink
-            to="/admin/supplier-payments"
-            activeClassName="active"
-            className="nav__link"
-            style={{ textDecoration: "none", color: '#e67700', fontWeight: 'bold' }}
-          >
-            <span className="nav__link-indicator" />
-            <span className="nav__link-label">💳 Pagar a Proveedor</span>
-          </NavLink>
-
-          <NavLink
-            to="/admin/cxp-aging"
-            activeClassName="active"
-            className="nav__link"
-            style={{ textDecoration: "none", color: '#e67700', fontWeight: 'bold' }}
-          >
-            <span className="nav__link-indicator" />
-            <span className="nav__link-label">📅 Vencimientos CxP</span>
-          </NavLink>
-
-          <NavLink
-            to="/admin/warehouse-picking"
-            activeClassName="active"
-            className="nav__link"
-            style={{ textDecoration: "none", color: '#40c057', fontWeight: 'bold' }}
-          >
-            <span className="nav__link-indicator" />
-            <span className="nav__link-label">📦 Despacho (Picking)</span>
-          </NavLink>
-
-          {showAdmin && (
-            <NavLink
-              to="/admin/create-user"
-              activeClassName="active"
-              className="nav__link"
-              style={{ textDecoration: "none", color: '#1971c2', fontWeight: 'bold' }}
-            >
-              <span className="nav__link-indicator" />
-              <span className="nav__link-label">👤 Gestión de usuarios</span>
-            </NavLink>
-          )}
-
-          {isSuperAdmin && (
-            <NavLink
-              to="/admin/server-logs"
-              activeClassName="active"
-              className="nav__link"
-              style={{ textDecoration: "none", color: '#7048e8', fontWeight: 'bold' }}
-            >
-              <span className="nav__link-indicator" />
-              <span className="nav__link-label">📈 Monitor del servidor</span>
-            </NavLink>
-          )}
-        </nav>
-      </div>
+        </Group>
+      )}
     </div>
   );
 };

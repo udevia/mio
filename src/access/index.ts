@@ -112,6 +112,17 @@ export const anyLoggedIn: Access = ({ req }) => Boolean(req?.user);
 
 export const publicAccess: Access = () => true;
 
+// Read público para el storefront (guests/clientes/vendedores) PERO gateado por rol
+// para los admins. Resuelve la doble necesidad: la tienda lee sin login y el menú del
+// panel respeta el rol (Payload deriva la visibilidad del menú de `access.read`).
+export const publicReadOrCan =
+  (resource: Resource): Access =>
+  async (args) => {
+    const user = (args as any)?.req?.user;
+    if (!user || user.collection !== "admins") return true; // storefront: público
+    return userCan(user, resource, "read"); // admins: por matriz de rol
+  };
+
 // CRUD completo de una vez, con overrides para excepciones:
 // access: crudAccess('catalog', { read: publicAccess })
 export function crudAccess(
@@ -127,14 +138,16 @@ export function crudAccess(
 }
 
 // ========== Visibilidad de menú (admin.hidden) ==========
-// Solo cosmético — la seguridad real es el access. user llega del /me del panel
-// con role populado (depth 1). Fallback: visible.
-export function hiddenUnless(menuFlag: string) {
+// Deriva del MISMO permiso que la seguridad: una colección se ve en el menú sii el rol
+// puede leer su recurso. Fuente única (permissions), no un eje aparte. user llega del /me
+// del panel con role populado (depth 1). Fallback: oculto (sin rol no ve nada del panel).
+export function hiddenByResource(resource: Resource) {
   return ({ user }: { user: any }): boolean => {
     if (!user) return false;
-    if (user.collection && user.collection !== "admins") return true;
-    const vis = user?.role?.menuVisibility;
-    if (!vis) return false;
-    return vis[menuFlag] === false;
+    if (user.collection && user.collection !== "admins") return true; // no-admins: fuera del panel
+    const role = user?.role;
+    if (!role) return false;
+    if (role.isSuperAdmin) return false; // super ve todo
+    return role.permissions?.[resource]?.read !== true; // oculta si no puede leer el recurso
   };
 }

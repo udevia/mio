@@ -13,9 +13,8 @@ describe('Roles', () => {
     expect(name.unique).toBe(true);
   });
 
-  it('tiene grupo permissions y menuVisibility', () => {
+  it('tiene grupo permissions', () => {
     expect(findField(Roles, 'permissions')).toBeDefined();
-    expect(findField(Roles, 'menuVisibility')).toBeDefined();
     expect(findField(Roles, 'isSuperAdmin').type).toBe('checkbox');
   });
 

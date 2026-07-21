@@ -17,11 +17,6 @@ const perms = (map: Record<string, "full" | "read">) =>
     })
   );
 
-const menu = (flags: Partial<Record<string, boolean>>) => ({
-  showInventory: false, showSales: false, showPurchasing: false, showFinance: false,
-  showAI: false, showUtils: false, showAdmin: false, ...flags,
-});
-
 // Crea el rol si no existe (por nombre); devuelve su id. Idempotente.
 async function ensureRole(name: string, data: Record<string, any>): Promise<string> {
   const found = await payload.find({ collection: "roles", where: { name: { equals: name } }, limit: 1, overrideAccess: true });
@@ -67,25 +62,21 @@ export async function seedRoles(): Promise<void> {
     await ensureRole("finanzas", {
       description: "Finanzas: CxP, pagos, retenciones. Lectura de ventas/compras.",
       isSuperAdmin: false, canAccessAdminPanel: true,
-      menuVisibility: menu({ showFinance: true, showSales: true, showPurchasing: true, showUtils: true }),
       permissions: perms({ finance: "full", sales: "read", purchasing: "read", config: "read", catalog: "read", customers: "read" }),
     });
     await ensureRole("inventario", {
       description: "Inventario: catálogo, lotes, movimientos, ajustes, traslados.",
       isSuperAdmin: false, canAccessAdminPanel: true,
-      menuVisibility: menu({ showInventory: true, showUtils: true }),
       permissions: perms({ inventory: "full", catalog: "full", config: "read", purchasing: "read" }),
     });
     await ensureRole("compras", {
       description: "Compras: proveedores, O.C., recepciones, compras. Lectura de inventario/finanzas.",
       isSuperAdmin: false, canAccessAdminPanel: true,
-      menuVisibility: menu({ showPurchasing: true, showInventory: true, showUtils: true }),
       permissions: perms({ purchasing: "full", inventory: "read", finance: "read", catalog: "read", config: "read" }),
     });
     await ensureRole("ventas", {
       description: "Ventas: órdenes, clientes, cupones, facturas. Lectura de catálogo/inventario.",
       isSuperAdmin: false, canAccessAdminPanel: true,
-      menuVisibility: menu({ showSales: true, showUtils: true }),
       permissions: perms({ sales: "full", customers: "full", catalog: "read", inventory: "read", config: "read" }),
     });
 

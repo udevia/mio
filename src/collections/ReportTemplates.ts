@@ -10,7 +10,6 @@ const ReportTemplates: CollectionConfig = {
   },
   admin: {
     useAsTitle: 'name',
-    group: 'Laboratorio',
     description: 'Formatos experimentales con motor HTML/Handlebars.',
   },
   access: crudAccess('config', { read: anyLoggedIn }),

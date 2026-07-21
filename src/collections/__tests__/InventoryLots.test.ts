@@ -20,11 +20,3 @@ describe('InventoryLots — access', () => {
   });
 });
 
-describe('InventoryLots — admin.hidden', () => {
-  it('oculta si el usuario no tiene showInventory', () => {
-    const hidden = (InventoryLots.admin as any).hidden;
-    expect(hidden({ user: { collection: 'admins', role: { menuVisibility: { showInventory: true } } } })).toBe(false);
-    expect(hidden({ user: { collection: 'admins', role: { menuVisibility: { showInventory: false } } } })).toBe(true);
-    expect(hidden({ user: { collection: 'vendedores' } })).toBe(true);
-  });
-});

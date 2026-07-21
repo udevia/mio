@@ -28,11 +28,6 @@ describe('Vendedores config y validate dni', () => {
     expect(typeof fp.generateEmailHTML(args)).toBe('string');
   });
 
-  it('hidden depende de showAdmin', () => {
-    const hidden = Vendedores.admin!.hidden as any;
-    expect(hidden({ user: { collection: 'vendedores' } })).toBe(true);
-    expect(hidden({ user: { collection: 'admins', role: { menuVisibility: { showAdmin: true } } } })).toBe(false);
-  });
 });
 
 describe('Vendedores access', () => {
@@ -42,9 +37,10 @@ describe('Vendedores access', () => {
   it('read público (sin user) => true', async () => {
     expect(await a(Vendedores.access!.read!, undefined)).toBe(true);
   });
-  it('read es público también para cualquier colección', async () => {
-    expect(await a(Vendedores.access!.read!, { collection: 'admins' })).toBe(true);
+  it('read: público para no-admins, gateado por rol para admins', async () => {
     expect(await a(Vendedores.access!.read!, { collection: 'users' })).toBe(true);
+    expect(await a(Vendedores.access!.read!, { collection: 'admins', role: { permissions: { salesforce: { read: true } } } })).toBe(true);
+    expect(await a(Vendedores.access!.read!, { collection: 'admins', role: { permissions: {} } })).toBe(false);
   });
   it('update: sin user false, vendedor su perfil true, admin sin permiso false', async () => {
     expect(await a(Vendedores.access!.update!, undefined)).toBe(false);

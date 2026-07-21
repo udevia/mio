@@ -2,7 +2,7 @@ import { CollectionAfterChangeHook, CollectionBeforeChangeHook, CollectionConfig
 import { NewUser } from "../graphics/emails/new-user";
 import payload from "payload";
 import { ForgotPassword } from "../graphics/emails/forgot";
-import { publicAccess, anyOf, isVendedor, isSupervisor, can, hiddenUnless } from "../access";
+import { publicAccess, anyOf, isVendedor, isSupervisor, can } from "../access";
 
 const beforeChangeHook: CollectionBeforeChangeHook = async ({ req, data, operation }) => {
   if (operation === 'create') {
@@ -168,7 +168,6 @@ const Users: CollectionConfig = {
   },
   admin: {
     useAsTitle: "email",
-    hidden: hiddenUnless("showSales"),
   },
   access: {
     // create público: registro abierto de clientes (NO romper storefront)

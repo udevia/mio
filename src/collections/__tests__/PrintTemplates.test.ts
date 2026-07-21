@@ -15,11 +15,6 @@ describe('PrintTemplates access', () => {
     expect(await a(PrintTemplates.access!.update!, superAdmin)).toBe(true);
     expect(await a(PrintTemplates.access!.delete!, superAdmin)).toBe(true);
   });
-  it('hidden depende de showUtils', () => {
-    const hidden = PrintTemplates.admin!.hidden as any;
-    expect(hidden({ user: { collection: 'admins', role: { menuVisibility: { showUtils: false } } } })).toBe(true);
-    expect(hidden({ user: { collection: 'admins', role: { menuVisibility: { showUtils: true } } } })).toBe(false);
-  });
 });
 
 describe('ReportTemplates access', () => {

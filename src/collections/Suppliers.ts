@@ -1,5 +1,5 @@
 import { CollectionConfig } from 'payload/types';
-import { crudAccess, hiddenUnless } from '../access';
+import { crudAccess } from '../access';
 
 const Suppliers: CollectionConfig = {
   slug: 'proveedores',
@@ -10,7 +10,6 @@ const Suppliers: CollectionConfig = {
   admin: {
     useAsTitle: 'name',
     defaultColumns: ['name', 'docNumber', 'email', 'phone'],
-    hidden: hiddenUnless('showPurchasing'),
   },
   access: crudAccess('purchasing'),
   fields: [

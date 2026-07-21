@@ -1,5 +1,5 @@
 import { CollectionConfig } from 'payload/types';
-import { crudAccess, publicAccess } from '../access';
+import { crudAccess, publicAccess, publicReadOrCan } from '../access';
 
 const Taxes: CollectionConfig = {
   slug: 'taxes',
@@ -9,10 +9,9 @@ const Taxes: CollectionConfig = {
   },
   admin: {
     useAsTitle: 'name',
-    group: 'Configuración',
   },
   // read público: el storefront necesita impuestos para cálculos
-  access: crudAccess('finance', { read: publicAccess }),
+  access: crudAccess('finance', { read: publicReadOrCan("finance") }),
   fields: [
     {
       name: 'name',

@@ -2,7 +2,7 @@ import { CollectionAfterChangeHook, CollectionBeforeChangeHook, CollectionConfig
 import { NewUser } from "../graphics/emails/new-user";
 import payload from "payload";
 import { ForgotPassword } from "../graphics/emails/forgot";
-import { crudAccess, anyOf, isSupervisor, can, hiddenUnless } from "../access";
+import { crudAccess, anyOf, isSupervisor, can } from "../access";
 
 const beforeChangeHook: CollectionBeforeChangeHook = async ({
   data,
@@ -47,7 +47,6 @@ const Supervisores: CollectionConfig = {
   },
   admin: {
     useAsTitle: "name",
-    hidden: hiddenUnless("showAdmin"),
   },
   // supervisores acceden a su propia colección; admins con permiso admin gestionan
   access: crudAccess("salesforce", {

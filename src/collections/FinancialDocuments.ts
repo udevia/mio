@@ -1,6 +1,6 @@
 import { CollectionConfig } from 'payload/types';
 import path from 'path';
-import { anyOf, isSupervisor, publicAccess, can, hiddenUnless } from '../access';
+import { anyOf, isSupervisor, publicAccess, can } from '../access';
 
 const FinancialDocuments: CollectionConfig = {
   slug: 'financial-docs',
@@ -10,9 +10,7 @@ const FinancialDocuments: CollectionConfig = {
   },
   admin: {
     useAsTitle: 'filename',
-    group: 'Finanzas',
     description: 'Bóveda de documentos sensibles (Facturas, Pagos, Retenciones). Acceso restringido.',
-    hidden: hiddenUnless('showFinance'),
   },
   access: {
     // Admins con permiso de finanzas + supervisores pueden ver/gestionar

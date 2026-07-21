@@ -1,5 +1,19 @@
 import type { Resource } from "./index";
 
+// Recurso → etiqueta del grupo de menú (admin.group). 1:1 con el dominio.
+export const RESOURCE_GROUP: Record<Resource, string> = {
+  sales: "Ventas",
+  catalog: "Catálogo",
+  inventory: "Inventario",
+  purchasing: "Compras",
+  finance: "Cuentas por pagar",
+  customers: "Clientes",
+  salesforce: "Fuerza de ventas",
+  crm: "CRM",
+  config: "Configuración",
+  system: "Sistema",
+};
+
 // ============================================================================
 // Registro único pantalla → recurso. FUENTE DE VERDAD del mapeo.
 // De aquí sale: crudAccess (colecciones), admin.hidden (Fase B), AfterNav (Fase B)

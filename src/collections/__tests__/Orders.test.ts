@@ -1445,11 +1445,6 @@ describe('Orders — afterRead ramas extra', () => {
 // Field hooks, access y componentes admin
 // ─────────────────────────────────────────────────────────────────────────────
 describe('Orders — field hooks/access/admin', () => {
-  it('admin.hidden depende de role.menuVisibility.showSales', () => {
-    expect(Orders.admin.hidden({ user: { collection: 'admins', role: { menuVisibility: { showSales: true } } } })).toBe(false);
-    expect(Orders.admin.hidden({ user: { collection: 'admins', role: { menuVisibility: { showSales: false } } } })).toBe(true);
-    expect(Orders.admin.hidden({ user: { collection: 'vendedores' } })).toBe(true);
-  });
 
   it('number: access update/create denegado', () => {
     const f = findField(Orders, 'number');

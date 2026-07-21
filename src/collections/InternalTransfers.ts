@@ -1,5 +1,5 @@
 import { CollectionConfig } from 'payload/types';
-import { crudAccess, hiddenUnless } from '../access';
+import { crudAccess } from '../access';
 
 const round4 = (val: any) => {
   const num = Number(val);
@@ -14,9 +14,7 @@ const InternalTransfers: CollectionConfig = {
   },
   admin: {
     useAsTitle: 'id',
-    group: 'Inventario',
     defaultColumns: ['date', 'fromWarehouse', 'toWarehouse', 'status'],
-    hidden: hiddenUnless('showInventory'),
   },
   access: crudAccess('inventory'),
   hooks: {

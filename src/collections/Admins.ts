@@ -2,7 +2,7 @@ import { CollectionAfterChangeHook, CollectionConfig } from "payload/types";
 import { NewUser } from "../graphics/emails/new-user";
 import payload from "payload";
 import { ForgotPassword } from "../graphics/emails/forgot";
-import { crudAccess, hiddenUnless, userIsSuperAdmin, canEnterAdminPanel, anyOf, isOwnUser, can } from "../access";
+import { crudAccess, userIsSuperAdmin, canEnterAdminPanel, anyOf, isOwnUser, can } from "../access";
 
 const afterChangeHook: CollectionAfterChangeHook = async ({
   doc, // full document data
@@ -42,7 +42,6 @@ const Admins: CollectionConfig = {
   },
   admin: {
     useAsTitle: "email",
-    hidden: hiddenUnless("showAdmin"),
   },
   // update: además del permiso admin, cada quien puede editar su propio registro
   // (necesario para cambiar su contraseña, incluso con mustChangePassword activo).

@@ -14,8 +14,4 @@ describe('Pages', () => {
     expect(await access.delete({ req: { user: { collection: 'admins', role: { permissions: { catalog: { delete: true } } } } } })).toBe(true);
   });
 
-  it('admin.hidden oculta si no hay permiso de utils', () => {
-    expect(Pages.admin.hidden({ user: { collection: 'admins', role: { menuVisibility: { showUtils: false } } } })).toBe(true);
-    expect(Pages.admin.hidden({ user: { collection: 'vendedores' } })).toBe(true);
-  });
 });

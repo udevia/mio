@@ -9,7 +9,6 @@ const AuditLogs: CollectionConfig = {
   labels: { singular: "Registro de auditoría", plural: "Auditoría (cambios)" },
   admin: {
     useAsTitle: "summary",
-    group: "Administración",
     defaultColumns: ["timestamp", "collectionSlug", "operation", "actorLabel", "source"],
     description: "Historial inmutable de cambios en los datos.",
   },

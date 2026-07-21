@@ -41,11 +41,6 @@ describe('Users config y validate de dni', () => {
     expect(typeof fp.generateEmailHTML(args)).toBe('string');
   });
 
-  it('admin.hidden depende de showSales', () => {
-    const hidden = Users.admin!.hidden as any;
-    expect(hidden({ user: { collection: 'admins', role: { menuVisibility: { showSales: true } } } })).toBe(false);
-    expect(hidden({ user: { collection: 'vendedores' } })).toBe(true);
-  });
 });
 
 describe('Users access', () => {

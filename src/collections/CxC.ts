@@ -7,7 +7,6 @@ const CxC: CollectionConfig = {
   slug: "cxc",
   admin: {
     useAsTitle: "id",
-    group: "Ventas",
     description: "Control de Cuentas por Cobrar (Créditos)",
     defaultColumns: ['id', 'order', 'customer', 'vendedor', 'totalAmount', 'pendingBalance', 'status'],
   },

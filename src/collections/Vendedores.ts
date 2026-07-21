@@ -2,7 +2,7 @@ import { CollectionAfterChangeHook, CollectionBeforeChangeHook, CollectionConfig
 import { NewUser } from "../graphics/emails/new-user";
 import payload from "payload";
 import { ForgotPassword } from "../graphics/emails/forgot";
-import { crudAccess, publicAccess, anyOf, isVendedor, can, hiddenUnless } from "../access";
+import { crudAccess, publicAccess, publicReadOrCan, anyOf, isVendedor, can } from "../access";
 
 const beforeChangeHook: CollectionBeforeChangeHook = async ({
   data,
@@ -52,11 +52,10 @@ const Vendedores: CollectionConfig = {
   },
   admin: {
     useAsTitle: "email",
-    hidden: hiddenUnless("showAdmin"),
   },
   // read público (el checkout muestra la lista); vendedor puede editar su propio perfil
   access: crudAccess("salesforce", {
-    read: publicAccess,
+    read: publicReadOrCan("salesforce"),
     update: anyOf(isVendedor, can("salesforce", "update")),
   }),
   hooks: {
