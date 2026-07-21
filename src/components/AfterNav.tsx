@@ -1,6 +1,5 @@
-import React from "react";
+import React, { useEffect, useState } from "react";
 import { NavLink } from "react-router-dom";
-import { useAuth } from "payload/components/utilities";
 
 // ponytail: un solo Tool/Group reutilizado por todas las secciones
 const Tool: React.FC<{ to: string; label: string; color?: string }> = ({ to, label, color }) => (
@@ -23,11 +22,19 @@ const Group: React.FC<{ title: string; children: React.ReactNode }> = ({ title, 
 );
 
 const AfterNav: React.FC = () => {
-  const { user }: any = useAuth();
-  const role = user?.role;
-  // Mismo criterio que el menú de colecciones: ve la sección sii puede leer el recurso.
-  const can = (resource: string): boolean =>
-    role?.isSuperAdmin === true || role?.permissions?.[resource]?.read === true;
+  // useAuth().user no trae role.permissions poblado en este contexto → pedimos /me,
+  // que sí devuelve el rol completo. Mismo criterio que el menú de colecciones:
+  // se ve la sección sii el rol puede leer el recurso.
+  const [role, setRole] = useState<any>(null);
+  useEffect(() => {
+    fetch("/api/admins/me", { credentials: "include" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => setRole(d?.user?.role ?? null))
+      .catch(() => {});
+  }, []);
+
+  const isSuper = role?.isSuperAdmin === true;
+  const can = (resource: string): boolean => isSuper || role?.permissions?.[resource]?.read === true;
 
   return (
     <div className="after-nav">
@@ -73,9 +80,7 @@ const AfterNav: React.FC = () => {
       {can("system") && (
         <Group title="Sistema">
           <Tool to="/admin/create-user" label="👤 Gestión de usuarios" color="#1971c2" />
-          {role?.isSuperAdmin === true && (
-            <Tool to="/admin/server-logs" label="📈 Monitor del servidor" color="#7048e8" />
-          )}
+          {isSuper && <Tool to="/admin/server-logs" label="📈 Monitor del servidor" color="#7048e8" />}
         </Group>
       )}
     </div>
