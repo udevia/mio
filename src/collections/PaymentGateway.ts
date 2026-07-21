@@ -9,7 +9,7 @@ const formatSlug: FieldHook = async ({ value, data }) => {
 const paymentsGateway: CollectionConfig = {
   slug: "paymentsGateway",
   labels: { singular: "Medio de pago", plural: "Medios de pago" },
-  access: crudAccess("sales", { read: publicAccess }),
+  access: crudAccess("config", { read: publicAccess }),
   admin: {
     useAsTitle: "name",
   },

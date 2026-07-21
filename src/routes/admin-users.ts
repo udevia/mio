@@ -26,7 +26,7 @@ async function assertCanAssignRole(req: any, roleId: string, res: Response): Pro
 // POST /api/admin-users/create  { email, name, role }
 // Crea un admin con contraseña temporal AUTOGENERADA y mustChangePassword=true.
 // Devuelve la contraseña UNA sola vez.
-router.post("/create", requirePermission("admin", "create"), async (req: Request, res: Response) => {
+router.post("/create", requirePermission("system", "create"), async (req: Request, res: Response) => {
   try {
     const { email, name, role } = req.body || {};
     if (!email || !role) return res.status(400).json({ error: "email y role son obligatorios" });
@@ -47,7 +47,7 @@ router.post("/create", requirePermission("admin", "create"), async (req: Request
 
 // POST /api/admin-users/reset-password  { id }
 // Regenera una contraseña temporal para OTRO admin + mustChangePassword=true.
-router.post("/reset-password", requirePermission("admin", "update"), async (req: Request, res: Response) => {
+router.post("/reset-password", requirePermission("system", "update"), async (req: Request, res: Response) => {
   try {
     const { id } = req.body || {};
     if (!id) return res.status(400).json({ error: "id es obligatorio" });

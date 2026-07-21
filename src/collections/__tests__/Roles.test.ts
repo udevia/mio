@@ -22,7 +22,7 @@ describe('Roles', () => {
   describe('access', () => {
     const a = Roles.access as any;
     const superAdmin = { collection: 'admins', role: { isSuperAdmin: true } };
-    const noSuper = { collection: 'admins', role: { permissions: { admin: { read: true } } } };
+    const noSuper = { collection: 'admins', role: { permissions: { system: { read: true } } } };
 
     it('create/update/delete sólo super-admin', async () => {
       expect(await a.create({ req: { user: superAdmin } })).toBe(true);

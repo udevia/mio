@@ -3,7 +3,7 @@ import AuditLogs from "../AuditLogs";
 describe("AuditLogs", () => {
   const a = async (fn: any, u: any) => fn({ req: { user: u } });
   const superAdmin = { collection: "admins", role: { isSuperAdmin: true } };
-  const lector = { collection: "admins", role: { permissions: { admin: { read: true } } } };
+  const lector = { collection: "admins", role: { permissions: { system: { read: true } } } };
 
   it("slug y campos base", () => {
     expect(AuditLogs.slug).toBe("audit-logs");

@@ -13,7 +13,7 @@ const ReportTemplates: CollectionConfig = {
     group: 'Laboratorio',
     description: 'Formatos experimentales con motor HTML/Handlebars.',
   },
-  access: crudAccess('reports', { read: anyLoggedIn }),
+  access: crudAccess('config', { read: anyLoggedIn }),
   fields: [
     {
       name: 'name',

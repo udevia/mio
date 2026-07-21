@@ -10,7 +10,7 @@ const formatSlug: FieldHook = async ({ value, data }) => {
 const Exchange: CollectionConfig = {
   slug: "exchange",
   labels: { singular: "tasa de cambio", plural: "tasas de cambio" },
-  access: crudAccess("sales", { read: publicAccess }),
+  access: crudAccess("config", { read: publicAccess }),
   admin: {
     useAsTitle: "name",
     hidden: hiddenUnless("showFinance"),

@@ -3,17 +3,18 @@ import payload from "payload";
 
 // ========== Recursos y operaciones ==========
 // Los permisos se agrupan por dominio de negocio, no por colección individual.
+// Recurso = dominio del menú (1:1). Ver PLAN-MATRIZ-ACCESO.md.
 export const RESOURCES = [
-  "catalog", // Products, Categories, Brands, Tags, Banners, Pages
-  "sales", // Orders, statusOrders, Coupons, Invoices, exchange, PaymentGateway
-  "inventory", // InventoryLots, InventoryMovements, InventoryAdjustments, InternalTransfers, TransformationOrders
-  "purchasing", // Suppliers, PurchaseOrders, Purchases, Receptions
-  "finance", // CxP, CxC, Payments, Retentions, Advances, CreditNotes, FinancialDocuments, Taxes
-  "customers", // Users, Addresses, SellerBackups
-  "admin", // Admins, Vendedores, Supervisores, Settings, Roles
-  "media", // Media
-  "reports", // rutas custom de reportes
-  "tools", // imports, fixes, lot-management, picking
+  "sales", // Ordenes, statusOrders, Cupones, Invoices, CxC, CxCPayments (+ POS)
+  "catalog", // Products, Categories, Brands, Tags, Banners, Pages, Media
+  "inventory", // InventoryLots, Movements, Adjustments, InternalTransfers, TransformationOrders (+ kardex/picking/lote/expiry)
+  "purchasing", // Suppliers, PurchaseOrders, Purchases, Receptions (+ purchase/reception tools, sugerido)
+  "finance", // CxP, Payments, Retentions, Advances, CreditNotes, FinancialDocuments, Taxes (+ supplier-payments, cxp-aging)
+  "customers", // Users, Addresses
+  "salesforce", // Vendedores, Supervisores, SellerBackups
+  "crm", // AgentConversations
+  "config", // Settings, exchange, PaymentGateway, PrintTemplates, ReportTemplates (+ reporting)
+  "system", // Admins, Roles, AuditLogs, RequestLogs (+ create-user, server-logs)
 ] as const;
 
 export type Resource = (typeof RESOURCES)[number];

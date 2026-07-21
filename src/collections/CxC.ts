@@ -1,7 +1,7 @@
 import { CollectionConfig } from "payload/types";
 
 import { CurrencyCell, OrderCell, CustomerCell, VendedorCell, StatusCell } from "./cxc-components/CxCCells";
-import { can } from "../access";
+import { can, userCan } from "../access";
 
 const CxC: CollectionConfig = {
   slug: "cxc",
@@ -12,16 +12,22 @@ const CxC: CollectionConfig = {
     defaultColumns: ['id', 'order', 'customer', 'vendedor', 'totalAmount', 'pendingBalance', 'status'],
   },
   access: {
-    // Ocultar anuladas y órdenes con monto 0 (data sucia)
-    read: () => ({
-      and: [
-        { status: { not_equals: 'cancelled' } },
-        { totalAmount: { greater_than: 0 } }
-      ]
-    }),
+    // Oculta anuladas y monto 0 (data sucia). Supervisores/vendedores mantienen
+    // acceso (monitor de CxC del storefront); admins gateados por ventas.
+    read: async ({ req: { user } }) => {
+      if (!user) return false;
+      const clean = {
+        and: [
+          { status: { not_equals: 'cancelled' } },
+          { totalAmount: { greater_than: 0 } },
+        ],
+      };
+      if (user.collection === 'admins') return (await userCan(user, 'sales', 'read')) ? clean : false;
+      return clean;
+    },
     create: () => false, // Solo se crean vía webhook de orders
-    update: can('finance', 'update'),
-    delete: can('finance', 'delete'),
+    update: can('sales', 'update'),
+    delete: can('sales', 'delete'),
   },
   fields: [
     {

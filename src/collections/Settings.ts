@@ -13,7 +13,7 @@ const Settings: CollectionConfig = {
     hidden: hiddenUnless("showAdmin"),
   },
   // read público: el frontend necesita leer la configuración de la tienda
-  access: crudAccess("admin", { read: publicAccess }),
+  access: crudAccess("config", { read: publicAccess }),
   fields: [
     {
       name: "name",

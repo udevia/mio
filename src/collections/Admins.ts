@@ -46,7 +46,7 @@ const Admins: CollectionConfig = {
   },
   // update: además del permiso admin, cada quien puede editar su propio registro
   // (necesario para cambiar su contraseña, incluso con mustChangePassword activo).
-  access: { ...crudAccess("admin"), update: anyOf(isOwnUser, can("admin", "update")), admin: canEnterAdminPanel as any },
+  access: { ...crudAccess("system"), update: anyOf(isOwnUser, can("system", "update")), admin: canEnterAdminPanel as any },
   hooks: {
     beforeChange: [clearMustChangeOnSelfPassword],
     afterChange: [afterChangeHook],

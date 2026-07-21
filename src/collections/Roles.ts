@@ -66,7 +66,7 @@ const Roles: CollectionConfig = {
   access: {
     // Solo super-admin gestiona roles; cualquier admin puede leerlos
     // (necesario para mostrar el rol asignado en el panel).
-    read: can("admin", "read"),
+    read: can("system", "read"),
     create: isSuperAdmin,
     update: isSuperAdmin,
     delete: isSuperAdmin,

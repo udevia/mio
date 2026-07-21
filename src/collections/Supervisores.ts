@@ -50,9 +50,9 @@ const Supervisores: CollectionConfig = {
     hidden: hiddenUnless("showAdmin"),
   },
   // supervisores acceden a su propia colección; admins con permiso admin gestionan
-  access: crudAccess("admin", {
-    read: anyOf(isSupervisor, can("admin", "read")),
-    update: anyOf(isSupervisor, can("admin", "update")),
+  access: crudAccess("salesforce", {
+    read: anyOf(isSupervisor, can("salesforce", "read")),
+    update: anyOf(isSupervisor, can("salesforce", "update")),
   }),
   hooks: {
     beforeChange: [beforeChangeHook],

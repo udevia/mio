@@ -1,5 +1,5 @@
 import { CollectionAfterChangeHook, CollectionConfig } from "payload/types";
-import { can } from "../access";
+import { can, userCan } from "../access";
 
 const afterChangeHook: CollectionAfterChangeHook = async ({
   doc, // full document data
@@ -135,10 +135,15 @@ const CxCPayments: CollectionConfig = {
     description: "Registro de Abonos y Conciliaciones a CxC",
   },
   access: {
-    read: () => true, // Para reportes
-    create: can('finance', 'create'),
-    update: can('finance', 'update'),
-    delete: can('finance', 'delete'),
+    // Supervisores/vendedores mantienen acceso (monitor de CxC); admins por ventas.
+    read: async ({ req: { user } }) => {
+      if (!user) return false;
+      if (user.collection === 'admins') return userCan(user, 'sales', 'read');
+      return true;
+    },
+    create: can('sales', 'create'),
+    update: can('sales', 'update'),
+    delete: can('sales', 'delete'),
   },
   hooks: {
     afterChange: [afterChangeHook],

@@ -14,7 +14,7 @@ const PrintTemplates: CollectionConfig = {
     description: 'Configura la identidad visual de tus documentos impresos.',
     hidden: hiddenUnless('showUtils'),
   },
-  access: crudAccess('tools', { read: anyLoggedIn }),
+  access: crudAccess('config', { read: anyLoggedIn }),
   fields: [
     {
       name: 'name',

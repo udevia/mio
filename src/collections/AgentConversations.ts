@@ -1,26 +1,28 @@
 import { CollectionConfig } from 'payload/types';
-import { hiddenUnless } from '../access';
+import { hiddenUnless, userCan } from '../access';
 
 const AgentConversations: CollectionConfig = {
   slug: 'agent-conversations',
   access: {
-    read: ({ req: { user } }) => {
-      // Solo el usuario puede leer sus propias conversaciones
+    // Storefront (users) igual que antes; admins gateados por CRM.
+    read: async ({ req: { user } }) => {
       if (!user) return false;
+      if (user.collection === 'admins') return userCan(user, 'crm', 'read');
       return true;
     },
-    create: ({ req: { user } }) => {
-      // Solo usuarios autenticados pueden crear conversaciones
-      return !!user;
-    },
-    update: ({ req: { user } }) => {
-      // Solo el usuario puede actualizar sus propias conversaciones
+    create: async ({ req: { user } }) => {
       if (!user) return false;
+      if (user.collection === 'admins') return userCan(user, 'crm', 'create');
       return true;
     },
-    delete: ({ req: { user } }) => {
-      // Solo el usuario puede eliminar sus propias conversaciones
+    update: async ({ req: { user } }) => {
       if (!user) return false;
+      if (user.collection === 'admins') return userCan(user, 'crm', 'update');
+      return true;
+    },
+    delete: async ({ req: { user } }) => {
+      if (!user) return false;
+      if (user.collection === 'admins') return userCan(user, 'crm', 'delete');
       return true;
     },
   },

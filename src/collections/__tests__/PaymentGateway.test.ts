@@ -15,7 +15,7 @@ describe('PaymentGateway', () => {
   it('access: read público, escritura por permisos', async () => {
     const { access } = paymentsGateway;
     expect(await access.read({ req: {} })).toBe(true);
-    expect(await access.update({ req: { user: { collection: 'admins', role: { permissions: { sales: { update: true } } } } } })).toBe(true);
+    expect(await access.update({ req: { user: { collection: 'admins', role: { permissions: { config: { update: true } } } } } })).toBe(true);
     expect(await access.delete({ req: { user: { collection: 'admins', role: { permissions: {} } } } })).toBe(false);
   });
 });

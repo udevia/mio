@@ -25,7 +25,7 @@ const Media: CollectionConfig = {
   admin: {
     hidden: hiddenUnless('showUtils'),
   },
-  access: crudAccess('media', { read: publicAccess }),
+  access: crudAccess('catalog', { read: publicAccess }),
   upload: {
     adminThumbnail: 'card',
     imageSizes: [

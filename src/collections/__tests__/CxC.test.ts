@@ -6,12 +6,14 @@ const SA = { collection: 'admins', role: { isSuperAdmin: true } };
 describe('CxC', () => {
   it('slug', () => expect(CxC.slug).toBe('cxc'));
 
-  it('read filtra anuladas y monto 0', () => {
-    const q: any = (CxC.access!.read! as any)({ req: { user: undefined } });
-    expect(q.and).toEqual([
+  it('read: requiere usuario; admin(ventas) y no-admin obtienen el filtro', async () => {
+    expect(await a(CxC.access!.read!, undefined)).toBe(false);
+    const clean = [
       { status: { not_equals: 'cancelled' } },
       { totalAmount: { greater_than: 0 } },
-    ]);
+    ];
+    expect(((await a(CxC.access!.read!, SA)) as any).and).toEqual(clean);
+    expect(((await a(CxC.access!.read!, { collection: 'supervisores' })) as any).and).toEqual(clean);
   });
 
   it('create siempre false (solo webhook)', async () => {

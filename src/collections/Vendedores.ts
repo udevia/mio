@@ -55,9 +55,9 @@ const Vendedores: CollectionConfig = {
     hidden: hiddenUnless("showAdmin"),
   },
   // read público (el checkout muestra la lista); vendedor puede editar su propio perfil
-  access: crudAccess("admin", {
+  access: crudAccess("salesforce", {
     read: publicAccess,
-    update: anyOf(isVendedor, can("admin", "update")),
+    update: anyOf(isVendedor, can("salesforce", "update")),
   }),
   hooks: {
     beforeChange: [beforeChangeHook],

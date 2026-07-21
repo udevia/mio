@@ -11,7 +11,7 @@ describe('exchange', () => {
   it('access: read público, escritura por permisos', async () => {
     const { access } = Exchange;
     expect(await access.read({ req: { user: null } })).toBe(true);
-    expect(await access.update({ req: { user: { collection: 'admins', role: { permissions: { sales: { update: true } } } } } })).toBe(true);
+    expect(await access.update({ req: { user: { collection: 'admins', role: { permissions: { config: { update: true } } } } } })).toBe(true);
     expect(await access.create({ req: { user: { collection: 'admins', role: { permissions: {} } } } })).toBe(false);
   });
 
