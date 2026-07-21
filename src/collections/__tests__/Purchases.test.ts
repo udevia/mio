@@ -1,5 +1,43 @@
-import Purchases from '../Purchases';
+import Purchases, { buildProductUpdate } from '../Purchases';
 import { makeMockPayload, makeReq, getHook } from '../../__tests__/helpers';
+
+describe('buildProductUpdate — normaliza supplier para no romper $addToSet', () => {
+  it('sin addToSet devuelve $set clásico', () => {
+    expect(buildProductUpdate({ lastPurchaseCost: 10 })).toEqual({
+      $set: { lastPurchaseCost: 10 },
+    });
+  });
+
+  it('addToSet null/undefined se ignora (equivale a sin addToSet)', () => {
+    expect(buildProductUpdate({ price: 5 }, { supplier: undefined })).toEqual({
+      $set: { price: 5 },
+    });
+    expect(buildProductUpdate({ price: 5 }, { supplier: null })).toEqual({
+      $set: { price: 5 },
+    });
+  });
+
+  it('con supplier genera un pipeline con $setUnion sobre el campo normalizado a array', () => {
+    const update = buildProductUpdate({ lastPurchaseCost: 26.86 }, { supplier: 's1' });
+    expect(Array.isArray(update)).toBe(true);
+    const set = (update as any[])[0].$set;
+    // setData va como $literal (evita interpretación de field paths)
+    expect(set.lastPurchaseCost).toEqual({ $literal: 26.86 });
+    // supplier: array-existente si ya es array; [] si missing/null; [valor] si es escalar (string legado)
+    expect(set.supplier).toEqual({
+      $setUnion: [
+        {
+          $cond: [
+            { $eq: [{ $type: '$supplier' }, 'array'] },
+            '$supplier',
+            { $cond: [{ $in: [{ $type: '$supplier' }, ['missing', 'null']] }, [], ['$supplier']] },
+          ],
+        },
+        ['s1'],
+      ],
+    });
+  });
+});
 
 describe('Purchases beforeChange — validación al completar', () => {
   const beforeChange = getHook(Purchases, 'beforeChange');
