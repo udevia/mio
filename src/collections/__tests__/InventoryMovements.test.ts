@@ -49,9 +49,9 @@ const beforeChange = getHook(InventoryMovements, 'beforeChange');
 
 describe('InventoryMovements — access (historial inmutable)', () => {
   const acc = InventoryMovements.access as any;
-  it('lectura requiere usuario; create/update/delete bloqueados', () => {
-    expect(acc.read({ req: { user: { id: 'u' } } })).toBe(true);
-    expect(acc.read({ req: { user: null } })).toBe(false);
+  it('lectura requiere usuario; create/update/delete bloqueados', async () => {
+    expect(await acc.read({ req: { user: { id: 'u' } } })).toBe(true);
+    expect(await acc.read({ req: { user: null } })).toBe(false);
     expect(acc.create()).toBe(false);
     expect(acc.update()).toBe(false);
     expect(acc.delete()).toBe(false);

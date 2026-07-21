@@ -19,9 +19,11 @@ describe('PrintTemplates access', () => {
 
 describe('ReportTemplates access', () => {
   it('slug', () => expect(ReportTemplates.slug).toBe('report-templates'));
-  it('read requiere usuario', async () => {
+  it('read requiere usuario; admin gateado por config', async () => {
     expect(await a(ReportTemplates.access!.read!, undefined)).toBe(false);
-    expect(await a(ReportTemplates.access!.read!, { collection: 'admins' })).toBe(true);
+    expect(await a(ReportTemplates.access!.read!, { collection: 'vendedores' })).toBe(true);
+    expect(await a(ReportTemplates.access!.read!, superAdmin)).toBe(true);
+    expect(await a(ReportTemplates.access!.read!, { collection: 'admins', role: { permissions: {} } })).toBe(false);
   });
   it('write solo admins', async () => {
     expect(await a(ReportTemplates.access!.create!, { collection: 'vendedores' })).toBe(false);

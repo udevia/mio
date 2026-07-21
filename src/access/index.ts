@@ -123,6 +123,17 @@ export const publicReadOrCan =
     return userCan(user, resource, "read"); // admins: por matriz de rol
   };
 
+// Igual que publicReadOrCan pero exige estar logueado para los no-admins (no guests).
+// Para colecciones internas que no son de la tienda pública (Kardex, plantillas).
+export const loggedInOrCan =
+  (resource: Resource): Access =>
+  async (args) => {
+    const user = (args as any)?.req?.user;
+    if (!user) return false; // guests no
+    if (user.collection !== "admins") return true; // otros roles logueados
+    return userCan(user, resource, "read"); // admins: por matriz de rol
+  };
+
 // CRUD completo de una vez, con overrides para excepciones:
 // access: crudAccess('catalog', { read: publicAccess })
 export function crudAccess(

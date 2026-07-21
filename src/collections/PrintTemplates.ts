@@ -1,6 +1,6 @@
 import { CollectionConfig } from 'payload/types';
 import PrintPreview from '../components/PrintPreview';
-import { crudAccess, anyLoggedIn } from '../access';
+import { crudAccess, loggedInOrCan} from '../access';
 
 const PrintTemplates: CollectionConfig = {
   slug: 'print-templates',
@@ -12,7 +12,7 @@ const PrintTemplates: CollectionConfig = {
     useAsTitle: 'name',
     description: 'Configura la identidad visual de tus documentos impresos.',
   },
-  access: crudAccess('config', { read: anyLoggedIn }),
+  access: crudAccess('config', { read: loggedInOrCan('config') }),
   fields: [
     {
       name: 'name',
