@@ -3,7 +3,7 @@ import payload from 'payload';
 import { logAudit } from '../hooks/audit';
 import PrintPurchaseButton from '../components/PrintPurchaseButton';
 import PriceUtilitySync from '../components/PriceUtilitySync';
-import { crudAccess, hiddenUnless } from '../access';
+import { crudAccess } from '../access';
 
 // Helper para actualizar SOLO un campo en MongoDB sin tocar 'quantity'
 // Evita la race condition donde payload.update() hace $set del documento completo
@@ -37,8 +37,6 @@ const Purchases: CollectionConfig = {
   admin: {
     useAsTitle: 'invoiceNumber',
     defaultColumns: ['invoiceNumber', 'supplier', 'date', 'totalAmount', 'status'],
-    group: 'Compras',
-    hidden: hiddenUnless('showPurchasing'),
   },
   access: crudAccess('purchasing'),
   hooks: {

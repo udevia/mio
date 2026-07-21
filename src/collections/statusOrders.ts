@@ -1,10 +1,10 @@
 import { CollectionConfig, FieldHook } from "payload/types";
-import { crudAccess, publicAccess } from "../access";
+import { crudAccess, publicAccess, publicReadOrCan } from "../access";
 
 const statusOrders: CollectionConfig = {
   slug: "status-orders",
   labels: { singular: "Estado de orden", plural: "Estados de ordenes" },
-  access: crudAccess("sales", { read: publicAccess }),
+  access: crudAccess("sales", { read: publicReadOrCan("sales") }),
   admin: {
     useAsTitle: "name",
   },

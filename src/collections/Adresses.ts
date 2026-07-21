@@ -1,5 +1,5 @@
 import { CollectionConfig, FieldHook } from "payload/types";
-import { crudAccess, publicAccess, hiddenUnless } from "../access";
+import { crudAccess, publicAccess, publicReadOrCan } from "../access";
 
 /* istanbul ignore next -- dead: formatSlug no se engancha a ningún campo de esta colección */
 const formatSlug: FieldHook = async ({ value, data }) => {
@@ -11,10 +11,9 @@ const Addresses: CollectionConfig = {
   slug: "addresses",
   labels: { singular: "dirección", plural: "direcciones" },
   // read/create públicos: guest checkout crea/lee direcciones sin sesión
-  access: crudAccess("customers", { read: publicAccess, create: publicAccess }),
+  access: crudAccess("customers", { read: publicReadOrCan("customers"), create: publicAccess }),
   admin: {
     useAsTitle: "name",
-    hidden: hiddenUnless("showSales"),
   },
   fields: [
     {

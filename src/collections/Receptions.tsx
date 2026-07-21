@@ -12,7 +12,6 @@ const Receptions: CollectionConfig = {
   },
   admin: {
     useAsTitle: 'receptionNumber',
-    group: 'Compras',
     defaultColumns: ['receptionNumber', 'purchaseOrder', 'date', 'status'],
   },
   access: crudAccess('purchasing'),

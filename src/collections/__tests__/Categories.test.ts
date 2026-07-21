@@ -15,7 +15,4 @@ describe('Categories', () => {
     expect(await access.update({ req: { user: { collection: 'admins', role: { permissions: {} } } } })).toBe(false);
   });
 
-  it('admin.hidden oculta si no hay permiso de inventario', () => {
-    expect(Categories.admin.hidden({ user: { collection: 'admins', role: { menuVisibility: { showInventory: false } } } })).toBe(true);
-  });
 });

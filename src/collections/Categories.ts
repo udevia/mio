@@ -1,5 +1,5 @@
 import { CollectionConfig, FieldHook } from "payload/types";
-import { crudAccess, publicAccess, hiddenUnless } from "../access";
+import { crudAccess, publicAccess, publicReadOrCan } from "../access";
 
 const formatSlug: FieldHook = async ({ value, data }) => {
   // return formatted version of title if exists, else return unmodified value
@@ -8,10 +8,9 @@ const formatSlug: FieldHook = async ({ value, data }) => {
 
 const Categories: CollectionConfig = {
   slug: "categorias",
-  access: crudAccess("catalog", { read: publicAccess }),
+  access: crudAccess("catalog", { read: publicReadOrCan("catalog") }),
   admin: {
     useAsTitle: "name",
-    hidden: hiddenUnless("showInventory"),
   },
   fields: [
     {

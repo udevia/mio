@@ -7,17 +7,18 @@ describe('globals/POS', () => {
     expect(POS.fields[0].name).toBe('dummy');
   });
 
-  const cases: Array<[string | undefined, boolean]> = [
-    ['admins', true],
-    ['vendedores', true],
-    ['users', false],
-    [undefined, false],
-  ];
+  const call = async (fn: any, user: any) => fn({ req: { user } } as any);
 
-  it.each(cases)('read/update para collection=%s => %s', (collection, expected) => {
-    const user = collection ? { collection } : undefined;
-    const args = { req: { user } } as any;
-    expect(POS.access!.read!(args)).toBe(expected);
-    expect(POS.access!.update!(args)).toBe(expected);
+  it('vendedor sí; admin según ventas; user/anon no', async () => {
+    expect(await call(POS.access!.read!, { collection: 'vendedores' })).toBe(true);
+    expect(await call(POS.access!.read!, { collection: 'admins', role: { isSuperAdmin: true } })).toBe(true);
+    expect(await call(POS.access!.read!, { collection: 'admins', role: { permissions: { sales: { read: true } } } })).toBe(true);
+    expect(await call(POS.access!.read!, { collection: 'admins', role: { permissions: {} } })).toBe(false);
+    expect(await call(POS.access!.read!, { collection: 'users' })).toBe(false);
+    expect(await call(POS.access!.read!, undefined)).toBe(false);
+    expect(await call(POS.access!.update!, { collection: 'vendedores' })).toBe(true);
+    expect(await call(POS.access!.update!, { collection: 'admins', role: { permissions: { sales: { update: true } } } })).toBe(true);
+    expect(await call(POS.access!.update!, { collection: 'users' })).toBe(false);
+    expect(await call(POS.access!.update!, undefined)).toBe(false);
   });
 });

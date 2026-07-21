@@ -1,12 +1,11 @@
 import { CollectionConfig } from "payload/types";
-import { crudAccess, publicAccess, hiddenUnless } from "../access";
+import { crudAccess, publicAccess, publicReadOrCan } from "../access";
 
 const Pages: CollectionConfig = {
   slug: "paginas",
-  access: crudAccess("catalog", { read: publicAccess }),
+  access: crudAccess("catalog", { read: publicReadOrCan("catalog") }),
   admin: {
     useAsTitle: "title",
-    hidden: hiddenUnless("showUtils"),
   },
   fields: [
     {

@@ -1,10 +1,13 @@
 import { GlobalConfig } from "payload/types";
 import POSComponent from "../components/POS/POS";
+import { hiddenByResource, userCan } from "../access";
 
 const POS: GlobalConfig = {
   slug: "pos",
   label: "Punto de Venta",
   admin: {
+    group: "Ventas",
+    hidden: hiddenByResource("sales"),
     components: {
       views: {
         Edit: POSComponent,
@@ -12,11 +15,15 @@ const POS: GlobalConfig = {
     },
   },
   access: {
-    read: ({ req: { user } }) => {
-      return user?.collection === "admins" || user?.collection === "vendedores";
+    read: async ({ req: { user } }) => {
+      if (user?.collection === "vendedores") return true;
+      if (user?.collection === "admins") return userCan(user, "sales", "read");
+      return false;
     },
-    update: ({ req: { user } }) => {
-      return user?.collection === "admins" || user?.collection === "vendedores";
+    update: async ({ req: { user } }) => {
+      if (user?.collection === "vendedores") return true;
+      if (user?.collection === "admins") return userCan(user, "sales", "update");
+      return false;
     },
   },
   fields: [

@@ -17,11 +17,6 @@ const perms = (map: Record<string, "full" | "read">) =>
     })
   );
 
-const menu = (flags: Partial<Record<string, boolean>>) => ({
-  showInventory: false, showSales: false, showPurchasing: false, showFinance: false,
-  showAI: false, showUtils: false, showAdmin: false, ...flags,
-});
-
 // Crea el rol si no existe (por nombre); devuelve su id. Idempotente.
 async function ensureRole(name: string, data: Record<string, any>): Promise<string> {
   const found = await payload.find({ collection: "roles", where: { name: { equals: name } }, limit: 1, overrideAccess: true });
@@ -49,37 +44,40 @@ export async function seedRoles(): Promise<void> {
       canAccessAdminPanel: true,
       permissions: allPermissions(true),
     });
-    await ensureRole("operador", {
+    const operadorId = await ensureRole("operador", {
       description: "Solo lectura en todos los módulos.",
       isSuperAdmin: false,
       canAccessAdminPanel: true,
       permissions: readOnlyPermissions(),
     });
 
+    // Self-heal de roles base: SIEMPRE reflejan RESOURCES actual. Necesario para que un
+    // cambio de recursos (p.ej. renombrar/agregar) propague a los admins existentes; si no,
+    // sus permisos quedarían con claves viejas y perderían acceso a los recursos nuevos.
+    await payload.update({ collection: "roles", id: superAdminId, overrideAccess: true, data: { permissions: allPermissions(true) } as any });
+    await payload.update({ collection: "roles", id: administradorId, overrideAccess: true, data: { permissions: allPermissions(true) } as any });
+    await payload.update({ collection: "roles", id: operadorId, overrideAccess: true, data: { permissions: readOnlyPermissions() } as any });
+
     // Roles funcionales (estilo ERP). Idempotentes: si el cliente los editó, no se pisan.
     await ensureRole("finanzas", {
-      description: "Finanzas: CxP/CxC, pagos, retenciones. Lectura de ventas/compras/reportes.",
+      description: "Finanzas: CxP, pagos, retenciones. Lectura de ventas/compras.",
       isSuperAdmin: false, canAccessAdminPanel: true,
-      menuVisibility: menu({ showFinance: true, showSales: true, showPurchasing: true, showUtils: true }),
-      permissions: perms({ finance: "full", sales: "read", purchasing: "read", reports: "read", catalog: "read", customers: "read" }),
+      permissions: perms({ finance: "full", sales: "read", purchasing: "read", config: "read", catalog: "read", customers: "read" }),
     });
     await ensureRole("inventario", {
       description: "Inventario: catálogo, lotes, movimientos, ajustes, traslados.",
       isSuperAdmin: false, canAccessAdminPanel: true,
-      menuVisibility: menu({ showInventory: true, showUtils: true }),
-      permissions: perms({ inventory: "full", catalog: "full", tools: "full", reports: "read", purchasing: "read" }),
+      permissions: perms({ inventory: "full", catalog: "full", config: "read", purchasing: "read" }),
     });
     await ensureRole("compras", {
       description: "Compras: proveedores, O.C., recepciones, compras. Lectura de inventario/finanzas.",
       isSuperAdmin: false, canAccessAdminPanel: true,
-      menuVisibility: menu({ showPurchasing: true, showInventory: true, showUtils: true }),
-      permissions: perms({ purchasing: "full", inventory: "read", finance: "read", catalog: "read", reports: "read" }),
+      permissions: perms({ purchasing: "full", inventory: "read", finance: "read", catalog: "read", config: "read" }),
     });
     await ensureRole("ventas", {
       description: "Ventas: órdenes, clientes, cupones, facturas. Lectura de catálogo/inventario.",
       isSuperAdmin: false, canAccessAdminPanel: true,
-      menuVisibility: menu({ showSales: true, showUtils: true }),
-      permissions: perms({ sales: "full", customers: "full", catalog: "read", inventory: "read", reports: "read" }),
+      permissions: perms({ sales: "full", customers: "full", catalog: "read", inventory: "read", config: "read" }),
     });
 
     // Admins sin rol (migración), más antiguos primero

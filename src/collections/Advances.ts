@@ -10,7 +10,6 @@ const SupplierAdvances: CollectionConfig = {
   admin: {
     useAsTitle: 'id',
     defaultColumns: ['supplier', 'amount', 'balance', 'status', 'date'],
-    group: 'Finanzas',
   },
   access: crudAccess('finance'),
   fields: [

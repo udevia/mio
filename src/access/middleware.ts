@@ -10,7 +10,7 @@ export function requireUser(req: Request, res: Response, next: NextFunction) {
 }
 
 // 403 si el usuario no tiene el permiso (super-admin siempre pasa).
-// Uso: router.use(requirePermission('reports', 'read'))
+// Uso: router.use(requirePermission('finance', 'read'))
 export function requirePermission(resource: Resource, op: CrudOp) {
   return async (req: Request, res: Response, next: NextFunction) => {
     const user = (req as any).user;

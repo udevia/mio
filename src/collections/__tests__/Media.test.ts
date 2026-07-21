@@ -12,7 +12,4 @@ describe('Media', () => {
     expect(Media.fields[0]).toMatchObject({ name: 'alt', required: true });
   });
 
-  it('admin.hidden oculta si no hay permiso de utils', () => {
-    expect(Media.admin.hidden({ user: { collection: 'admins', role: { menuVisibility: { showUtils: false } } } })).toBe(true);
-  });
 });

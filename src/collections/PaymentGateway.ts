@@ -1,5 +1,5 @@
 import { CollectionConfig, FieldHook } from "payload/types";
-import { crudAccess, publicAccess } from "../access";
+import { crudAccess, publicAccess, publicReadOrCan } from "../access";
 
 const formatSlug: FieldHook = async ({ value, data }) => {
   // return formatted version of title if exists, else return unmodified value
@@ -9,7 +9,7 @@ const formatSlug: FieldHook = async ({ value, data }) => {
 const paymentsGateway: CollectionConfig = {
   slug: "paymentsGateway",
   labels: { singular: "Medio de pago", plural: "Medios de pago" },
-  access: crudAccess("sales", { read: publicAccess }),
+  access: crudAccess("config", { read: publicReadOrCan("config") }),
   admin: {
     useAsTitle: "name",
   },

@@ -46,6 +46,7 @@ import Roles from "./collections/Roles";
 import AuditLogs from "./collections/AuditLogs";
 import RequestLogs from "./collections/RequestLogs";
 import { withAuditHooks } from "./hooks/audit";
+import { withMenuVisibility } from "./access/applyMenu";
 import ServerLogsDashboard from "./components/ServerLogsDashboard";
 import ForcePasswordChange from "./components/ForcePasswordChange";
 import CreateUserView from "./components/CreateUserView";
@@ -53,7 +54,7 @@ import CxC from "./collections/CxC";
 import CxCPayments from "./collections/CxCPayments";
 import { ALLOWED_ORIGINS, CURRENT_BACKEND_URL } from "./config/domains";
 import POSGlobal from "./globals/POS";
-import AfterNav from "./components/AfterNav";
+import CustomNav from "./components/CustomNav";
 import KardexReportView from "./components/KardexReportView";
 import InventoryTransformer from './components/InventoryTransformer';
 import ReportingCentral from './components/ReportingCentral';
@@ -87,6 +88,7 @@ export default buildConfig({
     },
     components: {
       graphics: { Logo, Icon },
+      Nav: CustomNav,
       providers: [ForcePasswordChange],
       routes: [
         { path: '/kardex-report', Component: KardexReportView },
@@ -102,13 +104,12 @@ export default buildConfig({
         { path: '/server-logs', Component: ServerLogsDashboard },
         { path: '/create-user', Component: CreateUserView },
       ],
-      afterNavLinks: [AfterNav],
     },
   },
   cors: corsOrigins,
   csrf: corsOrigins,
   rateLimit: { trustProxy: true },
-  collections: [
+  collections: withMenuVisibility([
     ...withAuditHooks([
       Users, Pages, Products, Media, Categories, Orders, Tags, Addresses, paymentsGateway, statusOrders,
       Exchange, Invoices, Admins, Vendedores, Supervisores, AgentConversations, Settings, Coupons,
@@ -119,7 +120,7 @@ export default buildConfig({
     ]),
     // Colecciones de auditoría (NO se auto-auditan — excluidas en withAuditHooks)
     AuditLogs, RequestLogs,
-  ],
+  ]),
   globals: [ POSGlobal ],
   typescript: { outputFile: path.resolve(__dirname, "payload-types.ts") },
   graphQL: { schemaOutputFile: path.resolve(__dirname, "generated-schema.graphql") },

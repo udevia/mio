@@ -10,7 +10,6 @@ const Retentions: CollectionConfig = {
   admin: {
     useAsTitle: 'id',
     defaultColumns: ['cxp', 'amount', 'date', 'supplier'],
-    group: 'Finanzas',
   },
   access: crudAccess('finance'),
   hooks: {

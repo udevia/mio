@@ -1,6 +1,6 @@
 import { CollectionConfig } from 'payload/types';
 import ReportPreviewV2 from '../components/ReportPreviewV2';
-import { crudAccess, anyLoggedIn } from '../access';
+import { crudAccess, loggedInOrCan} from '../access';
 
 const ReportTemplates: CollectionConfig = {
   slug: 'report-templates',
@@ -10,10 +10,9 @@ const ReportTemplates: CollectionConfig = {
   },
   admin: {
     useAsTitle: 'name',
-    group: 'Laboratorio',
     description: 'Formatos experimentales con motor HTML/Handlebars.',
   },
-  access: crudAccess('reports', { read: anyLoggedIn }),
+  access: crudAccess('config', { read: loggedInOrCan('config') }),
   fields: [
     {
       name: 'name',

@@ -39,8 +39,8 @@ describe('Banners endpoint /click/:id', () => {
 });
 
 describe('Banners config', () => {
-  it('read público y campos base', () => {
-    expect(Banners.access.read()).toBe(true);
+  it('read público (storefront) y campos base', async () => {
+    expect(await Banners.access.read({} as any)).toBe(true);
     const names = Banners.fields.map((f: any) => f.name).filter(Boolean);
     expect(names).toEqual(expect.arrayContaining(['title', 'linkType', 'isActive', 'clicks']));
   });

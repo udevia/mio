@@ -13,9 +13,4 @@ describe('CxP access', () => {
     expect(await a.delete({ req: { user: SA } })).toBe(true);
     expect(await a.delete({ req: { user: { collection: 'users' } } })).toBe(false);
   });
-  it('admin.hidden segun showFinance', () => {
-    const h = (CxP.admin as any).hidden;
-    expect(h({ user: { collection: 'admins', role: { menuVisibility: { showFinance: true } } } })).toBe(false);
-    expect(h({ user: { collection: 'admins', role: { menuVisibility: { showFinance: false } } } })).toBe(true);
-  });
 });

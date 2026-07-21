@@ -1,5 +1,5 @@
 import { CollectionConfig } from 'payload/types';
-import { hiddenUnless } from '../access';
+import { userCan } from '../access';
 
 const SellerBackups: CollectionConfig = {
   slug: 'seller-backups',
@@ -9,12 +9,11 @@ const SellerBackups: CollectionConfig = {
   },
   admin: {
     useAsTitle: 'vendedor',
-    hidden: hiddenUnless('showSales'),
   },
   access: {
-    // Solo el vendedor correspondiente (o un admin) puede acceder a su propio respaldo
-    read: ({ req: { user } }) => {
-      if (user?.collection === 'admins') return true;
+    // Solo el vendedor correspondiente (o un admin con permiso de fuerza de ventas)
+    read: async ({ req: { user } }) => {
+      if (user?.collection === 'admins') return userCan(user, 'salesforce', 'read');
       if (user?.collection === 'vendedores') {
         return {
           vendedor: {
@@ -24,13 +23,13 @@ const SellerBackups: CollectionConfig = {
       }
       return false;
     },
-    create: ({ req: { user } }) => {
-      if (user?.collection === 'admins') return true;
+    create: async ({ req: { user } }) => {
+      if (user?.collection === 'admins') return userCan(user, 'salesforce', 'create');
       if (user?.collection === 'vendedores') return true;
       return false;
     },
-    update: ({ req: { user } }) => {
-      if (user?.collection === 'admins') return true;
+    update: async ({ req: { user } }) => {
+      if (user?.collection === 'admins') return userCan(user, 'salesforce', 'update');
       if (user?.collection === 'vendedores') {
         return {
           vendedor: {
@@ -40,8 +39,8 @@ const SellerBackups: CollectionConfig = {
       }
       return false;
     },
-    delete: ({ req: { user } }) => {
-      if (user?.collection === 'admins') return true;
+    delete: async ({ req: { user } }) => {
+      if (user?.collection === 'admins') return userCan(user, 'salesforce', 'delete');
       return false;
     },
   },

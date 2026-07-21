@@ -9,7 +9,7 @@ import {
 import { NewOrden } from "../graphics/emails/new-orden";
 import { NewOrderForAdmin } from "../graphics/emails/new-order-admin";
 import { kommoIntegration } from "../services/kommo/kommo-integration";
-import { userCan, can, hiddenUnless } from "../access";
+import { userCan, can } from "../access";
 
 // Utilidades de redondeo para evitar ruido visual
 const round2 = (val: any) => {
@@ -1328,7 +1328,6 @@ const Orders: CollectionConfig = {
   },
   admin: {
     useAsTitle: "number",
-    hidden: hiddenUnless('showSales'),
   },
   hooks: {
     beforeChange: [beforeChangeHook],

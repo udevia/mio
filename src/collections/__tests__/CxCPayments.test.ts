@@ -18,7 +18,11 @@ afterEach(() => jest.restoreAllMocks());
 
 describe('CxCPayments access', () => {
   const a = async (fn: any, user: any) => fn({ req: { user } });
-  it('read siempre true', async () => expect(await a(CxCPayments.access!.read!, undefined)).toBe(true));
+  it('read: requiere usuario; admin por ventas, no-admin true', async () => {
+    expect(await a(CxCPayments.access!.read!, undefined)).toBe(false);
+    expect(await a(CxCPayments.access!.read!, { collection: 'supervisores' })).toBe(true);
+    expect(await a(CxCPayments.access!.read!, { collection: 'admins', role: { isSuperAdmin: true } })).toBe(true);
+  });
   it('write solo admins', async () => {
     for (const fn of [CxCPayments.access!.create!, CxCPayments.access!.update!, CxCPayments.access!.delete!]) {
       expect(await a(fn, undefined)).toBe(false);

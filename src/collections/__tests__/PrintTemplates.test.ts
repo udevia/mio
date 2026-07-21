@@ -15,18 +15,15 @@ describe('PrintTemplates access', () => {
     expect(await a(PrintTemplates.access!.update!, superAdmin)).toBe(true);
     expect(await a(PrintTemplates.access!.delete!, superAdmin)).toBe(true);
   });
-  it('hidden depende de showUtils', () => {
-    const hidden = PrintTemplates.admin!.hidden as any;
-    expect(hidden({ user: { collection: 'admins', role: { menuVisibility: { showUtils: false } } } })).toBe(true);
-    expect(hidden({ user: { collection: 'admins', role: { menuVisibility: { showUtils: true } } } })).toBe(false);
-  });
 });
 
 describe('ReportTemplates access', () => {
   it('slug', () => expect(ReportTemplates.slug).toBe('report-templates'));
-  it('read requiere usuario', async () => {
+  it('read requiere usuario; admin gateado por config', async () => {
     expect(await a(ReportTemplates.access!.read!, undefined)).toBe(false);
-    expect(await a(ReportTemplates.access!.read!, { collection: 'admins' })).toBe(true);
+    expect(await a(ReportTemplates.access!.read!, { collection: 'vendedores' })).toBe(true);
+    expect(await a(ReportTemplates.access!.read!, superAdmin)).toBe(true);
+    expect(await a(ReportTemplates.access!.read!, { collection: 'admins', role: { permissions: {} } })).toBe(false);
   });
   it('write solo admins', async () => {
     expect(await a(ReportTemplates.access!.create!, { collection: 'vendedores' })).toBe(false);

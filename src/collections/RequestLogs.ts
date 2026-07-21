@@ -8,12 +8,11 @@ const RequestLogs: CollectionConfig = {
   labels: { singular: "Petición", plural: "Auditoría (peticiones)" },
   admin: {
     useAsTitle: "path",
-    group: "Administración",
     defaultColumns: ["timestamp", "method", "path", "statusCode", "durationMs", "actorLabel"],
     description: "Peticiones HTTP al backend (retención 90 días).",
   },
   access: {
-    read: can("admin", "read"),
+    read: can("system", "read"),
     create: () => false,
     update: () => false,
     delete: isSuperAdmin,

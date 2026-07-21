@@ -9,12 +9,11 @@ const AuditLogs: CollectionConfig = {
   labels: { singular: "Registro de auditoría", plural: "Auditoría (cambios)" },
   admin: {
     useAsTitle: "summary",
-    group: "Administración",
     defaultColumns: ["timestamp", "collectionSlug", "operation", "actorLabel", "source"],
     description: "Historial inmutable de cambios en los datos.",
   },
   access: {
-    read: can("admin", "read"),
+    read: can("system", "read"),
     create: () => false,
     update: () => false,
     delete: isSuperAdmin, // solo super-admin puede purgar manualmente si hiciera falta

@@ -15,11 +15,6 @@ describe('PurchaseOrders access', () => {
     expect(await a.delete({ req: { user: { collection: 'users' } } })).toBe(false);
     expect(await a.delete({ req: { user: null } })).toBeFalsy();
   });
-  it('admin.hidden segun menuVisibility', () => {
-    const h = (PurchaseOrders.admin as any).hidden;
-    expect(h({ user: { collection: 'admins', role: { menuVisibility: { showPurchasing: false } } } })).toBe(true);
-    expect(h({ user: { collection: 'admins', role: { menuVisibility: { showPurchasing: true } } } })).toBe(false);
-  });
 });
 
 describe('PurchaseOrders afterRead — searchTitle fallback', () => {

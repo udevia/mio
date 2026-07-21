@@ -1,5 +1,5 @@
 import { CollectionConfig } from "payload/types";
-import { crudAccess, publicAccess, hiddenUnless } from "../access";
+import { crudAccess, publicAccess, publicReadOrCan } from "../access";
 
 const Settings: CollectionConfig = {
   slug: "settings",
@@ -10,10 +10,9 @@ const Settings: CollectionConfig = {
   admin: {
     useAsTitle: "name",
     description: "Configuración general de la tienda",
-    hidden: hiddenUnless("showAdmin"),
   },
   // read público: el frontend necesita leer la configuración de la tienda
-  access: crudAccess("admin", { read: publicAccess }),
+  access: crudAccess("config", { read: publicReadOrCan("config") }),
   fields: [
     {
       name: "name",
