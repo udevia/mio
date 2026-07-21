@@ -1,0 +1,62 @@
+# Compose de PRODUCCIÓN para Dokploy (VPS propio).
+# NO incluye Mongo: usa la instancia existente en 148.113.233.61:27017 (DB de pruebas).
+# El server escucha en el puerto 8000 (app.listen(8000) en src/server.ts).
+# Variables: defínelas en el panel de Environment de Dokploy (ver .env.dokploy.example).
+# Dominio + SSL: configúralos en la UI de Dokploy (Traefik) apuntando al servicio "backend" puerto 8000.
+
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    expose:
+      - "8000"
+    # Si NO usas el routing de la UI de Dokploy, puedes publicar el puerto directo:
+    # ports:
+    #   - "8000:8000"
+    environment:
+      NODE_ENV: production
+      PAYLOAD_CONFIG_PATH: dist/payload.config.js
+      # --- Núcleo ---
+      MONGODB_URI: ${MONGODB_URI}
+      PAYLOAD_SECRET: ${PAYLOAD_SECRET}
+      PAYLOAD_URL: ${PAYLOAD_URL}
+      PAYLOAD_PUBLIC_SERVER_URL: ${PAYLOAD_PUBLIC_SERVER_URL}
+      # --- URLs públicas (CORS/CSRF/links, ver config/domains) ---
+      NEXT_PUBLIC_WEBSITE_URL: ${NEXT_PUBLIC_WEBSITE_URL}
+      NEXT_PUBLIC_REST_API_ENDPOINT: ${NEXT_PUBLIC_REST_API_ENDPOINT}
+      NEXT_PUBLIC_MEDIA_URL: ${NEXT_PUBLIC_MEDIA_URL}
+      # --- IA (opcional) ---
+      AI_PROVIDER: ${AI_PROVIDER:-gemini}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-1.5-flash}
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_MODEL: ${OPENAI_MODEL:-}
+      TOGETHER_API_KEY: ${TOGETHER_API_KEY:-}
+      TOGETHER_MODEL: ${TOGETHER_MODEL:-}
+      # --- Mailjet (email) ---
+      MJ_APIKEY_PUBLIC: ${MJ_APIKEY_PUBLIC:-}
+      MJ_APIKEY_PRIVATE: ${MJ_APIKEY_PRIVATE:-}
+      # --- A2 Softway (sync). Mantener deshabilitado en pruebas. ---
+      A2_SYNC_ENABLED: ${A2_SYNC_ENABLED:-false}
+      A2_SYNC_INTERVAL: ${A2_SYNC_INTERVAL:-300000}
+      A2_API_URL: ${A2_API_URL:-}
+      A2_API_KEY: ${A2_API_KEY:-}
+      # --- Kommo CRM (opcional) ---
+      KOMMO_SUBDOMAIN: ${KOMMO_SUBDOMAIN:-}
+      KOMMO_ACCESS_TOKEN: ${KOMMO_ACCESS_TOKEN:-}
+      KOMMO_USE_LONG_LIVED_TOKEN: ${KOMMO_USE_LONG_LIVED_TOKEN:-}
+    volumes:
+      # Persistencia de archivos subidos (Payload guarda media en disco local).
+      - media:/home/node/app/media
+    # Healthcheck opcional (Payload responde en /):
+    # healthcheck:
+    #   test: ["CMD", "wget", "-qO-", "http://localhost:8000/"]
+    #   interval: 30s
+    #   timeout: 10s
+    #   retries: 3
+
+volumes:
+  media:

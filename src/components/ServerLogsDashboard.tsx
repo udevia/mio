@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from "react";
+import { DefaultTemplate } from "payload/components/templates";
 
 const RANGES = ["1h", "6h", "24h", "7d"];
 const STATUS_COLORS: Record<string, string> = { "2xx": "#2f9e44", "3xx": "#1971c2", "4xx": "#e8590c", "5xx": "#e03131" };
@@ -68,7 +69,8 @@ const ServerLogsDashboard: React.FC = () => {
   const statusTotal = metrics ? Object.values(metrics.statusDist).reduce((a: number, b: any) => a + b, 0) as number : 0;
 
   return (
-    <div style={{ padding: 32, fontFamily: "sans-serif", background: "#f7f7f8", color: "#1f2937", minHeight: "100vh", maxWidth: "100%", overflowX: "hidden", boxSizing: "border-box" }}>
+    <DefaultTemplate>
+    <div style={{ padding: 32, fontFamily: "sans-serif", background: "#f7f7f8", color: "#1f2937", maxWidth: "100%", overflowX: "hidden", boxSizing: "border-box" }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 20, flexWrap: "wrap", gap: 12 }}>
         <h1 style={{ margin: 0 }}>📈 Monitor del servidor</h1>
         <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
@@ -187,6 +189,7 @@ const ServerLogsDashboard: React.FC = () => {
         </div>
       )}
     </div>
+    </DefaultTemplate>
   );
 };
 

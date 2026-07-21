@@ -3,11 +3,12 @@ const domains = require('../domains.ts');
 
 describe('config/domains', () => {
   it('deriva URLs de producción a partir de dominio y protocolo', () => {
-    expect(domains.FRONTEND_URL).toBe('https://loanmayorista.site');
-    expect(domains.BACKEND_URL).toBe('https://galpon.loanmayorista.site');
-    expect(domains.API_URL).toBe('https://galpon.loanmayorista.site/api');
-    expect(domains.ADMIN_URL).toBe('https://galpon.loanmayorista.site/admin');
-    expect(domains.MEDIA_URL).toBe('https://galpon.loanmayorista.site/media');
+    // Agnóstico al ambiente: se derivan del dominio+protocolo (quality y prod difieren).
+    expect(domains.FRONTEND_URL).toBe(`${domains.PROTOCOL}://${domains.FRONTEND_DOMAIN}`);
+    expect(domains.BACKEND_URL).toBe(`${domains.PROTOCOL}://${domains.BACKEND_DOMAIN}`);
+    expect(domains.API_URL).toBe(`${domains.BACKEND_URL}/api`);
+    expect(domains.ADMIN_URL).toBe(`${domains.BACKEND_URL}/admin`);
+    expect(domains.MEDIA_URL).toBe(`${domains.BACKEND_URL}/media`);
   });
 
   it('expone URLs de desarrollo', () => {
@@ -24,8 +25,8 @@ describe('config/domains', () => {
   });
 
   it('NEXT_IMAGE_DOMAINS incluye los dominios base', () => {
-    expect(domains.NEXT_IMAGE_DOMAINS).toContain('loanmayorista.site');
-    expect(domains.NEXT_IMAGE_DOMAINS).toContain('galpon.loanmayorista.site');
+    expect(domains.NEXT_IMAGE_DOMAINS).toContain(domains.FRONTEND_DOMAIN);
+    expect(domains.NEXT_IMAGE_DOMAINS).toContain(domains.BACKEND_DOMAIN);
     expect(domains.NEXT_IMAGE_DOMAINS).toContain('localhost');
   });
 

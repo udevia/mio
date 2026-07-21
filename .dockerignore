@@ -1,0 +1,17 @@
+node_modules
+dist
+build
+.git
+.gitignore
+*.log
+.env
+.env.*
+media
+docker-compose*.yml
+Dockerfile
+.dockerignore
+README.md
+test_kommo.js
+collections.rar
+**/*.bak
+**/old_*

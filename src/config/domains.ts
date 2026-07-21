@@ -10,10 +10,10 @@
 // ============================================
 
 // Dominio del frontend (tienda)
-export const FRONTEND_DOMAIN = 'loanmayorista.site';
+export const FRONTEND_DOMAIN = 'shop.loanmayorista.site';
 
 // Dominio del backend (API y admin)
-export const BACKEND_DOMAIN = 'galpon.loanmayorista.site';
+export const BACKEND_DOMAIN = 'admin.loanmayorista.site';
 
 // Protocolo (http o https)
 export const PROTOCOL = 'https'; // Cambiar a 'http' si no tienes SSL
@@ -64,9 +64,10 @@ export const CURRENT_MEDIA_URL = isDevelopment ? `${DEV_BACKEND_URL}/media` : ME
 export const ALLOWED_ORIGINS: string[] = [
   FRONTEND_URL,
   BACKEND_URL,
+  'https://loanmayorista.site',
+  'https://galpon.loanmayorista.site',
   DEV_FRONTEND_URL,
   DEV_BACKEND_URL,
-  'https://rutas.loanmayorista.site',
   'http://localhost:3000',
   'http://localhost:5000',
   'http://localhost:8000',

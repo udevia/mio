@@ -12,12 +12,7 @@
     "skipLibCheck": true,
     "outDir": "./dist",
     "rootDir": "./src",
-    "jsx": "react",
-    "paths": {
-      "payload/generated-types": [
-        "./src/payload-types.ts",
-      ],
-    }
+    "jsx": "react"
   },
   "include": [
     "src"
@@ -31,6 +26,5 @@
   ],
   "ts-node": {
     "transpileOnly": true,
-    "swc": true,
   }
 }

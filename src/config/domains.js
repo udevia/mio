@@ -11,9 +11,9 @@ exports.ENV_CONFIG = exports.NEXT_IMAGE_DOMAINS = exports.ALLOWED_ORIGINS = expo
 // CONFIGURACIÓN DE DOMINIOS
 // ============================================
 // Dominio del frontend (tienda)
-exports.FRONTEND_DOMAIN = 'loanmayorista.site';
+exports.FRONTEND_DOMAIN = 'shop.loanmayorista.site';
 // Dominio del backend (API y admin)
-exports.BACKEND_DOMAIN = 'galpon.loanmayorista.site';
+exports.BACKEND_DOMAIN = 'admin.loanmayorista.site';
 // Protocolo (http o https)
 exports.PROTOCOL = 'https'; // Cambiar a 'http' si no tienes SSL
 // ============================================
@@ -51,9 +51,10 @@ exports.CURRENT_MEDIA_URL = isDevelopment ? `${exports.DEV_BACKEND_URL}/media` :
 exports.ALLOWED_ORIGINS = [
     exports.FRONTEND_URL,
     exports.BACKEND_URL,
+    'https://loanmayorista.site',
+    'https://galpon.loanmayorista.site',
     exports.DEV_FRONTEND_URL,
     exports.DEV_BACKEND_URL,
-    'https://rutas.loanmayorista.site',
     'http://localhost:3000',
     'http://localhost:5000',
     'http://localhost:8000',
