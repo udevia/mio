@@ -50,6 +50,7 @@ import { withMenuVisibility } from "./access/applyMenu";
 import ServerLogsDashboard from "./components/ServerLogsDashboard";
 import ForcePasswordChange from "./components/ForcePasswordChange";
 import CreateUserView from "./components/CreateUserView";
+import ChangeMyPasswordView from "./components/ChangeMyPasswordView";
 import CxC from "./collections/CxC";
 import CxCPayments from "./collections/CxCPayments";
 import { ALLOWED_ORIGINS, CURRENT_BACKEND_URL } from "./config/domains";
@@ -112,6 +113,7 @@ export default buildConfig({
         { path: '/expiry-report', Component: withTemplate(ExpiryReportView) },
         { path: '/server-logs', Component: ServerLogsDashboard },
         { path: '/create-user', Component: CreateUserView },
+        { path: '/change-password', Component: ChangeMyPasswordView },
       ],
     },
   },

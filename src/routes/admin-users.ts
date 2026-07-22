@@ -67,4 +67,30 @@ router.post("/reset-password", requirePermission("system", "update"), async (req
   }
 });
 
+// POST /api/admin-users/change-my-password  { newPassword }
+// El usuario cambia SU PROPIA contraseña. Seguridad: usa SIEMPRE req.user.id de la
+// sesión y NUNCA un id del body → es imposible modificar la credencial de otro
+// usuario. Al guardar, limpia mustChangePassword.
+router.post("/change-my-password", async (req: Request, res: Response) => {
+  try {
+    const user = (req as any).user;
+    if (!user || user.collection !== "admins") {
+      return res.status(401).json({ error: "No autenticado" });
+    }
+    const { newPassword } = req.body || {};
+    if (!newPassword || String(newPassword).length < 8) {
+      return res.status(400).json({ error: "La contraseña debe tener al menos 8 caracteres" });
+    }
+    await payload.update({
+      collection: "admins",
+      id: user.id, // SIEMPRE el usuario autenticado — nunca un id recibido del cliente
+      overrideAccess: true,
+      data: { password: newPassword, mustChangePassword: false } as any,
+    });
+    return res.json({ success: true });
+  } catch (e: any) {
+    return res.status(400).json({ error: e?.message || "Error al cambiar contraseña" });
+  }
+});
+
 export default router;

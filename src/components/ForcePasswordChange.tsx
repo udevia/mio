@@ -30,34 +30,19 @@ const ForcePasswordChange: React.FC<{ children?: React.ReactNode }> = ({ childre
     return () => { alive = false; };
   }, [location.pathname]);
 
+  // La ventana dedicada de cambio de clave y el logout son los únicos destinos
+  // permitidos mientras el flag esté activo.
   const onAllowedPath =
-    location.pathname.includes("/account") || location.pathname.includes("/logout");
+    location.pathname.includes("/change-password") || location.pathname.includes("/logout");
 
   useEffect(() => {
     if (mustChange && !onAllowedPath) {
-      history.replace("/admin/account");
+      history.replace("/admin/change-password");
     }
   }, [mustChange, onAllowedPath, history]);
 
-  return (
-    <>
-      {mustChange && (
-        <div
-          style={{
-            background: "#e8590c",
-            color: "#fff",
-            padding: "10px 16px",
-            fontSize: 14,
-            fontWeight: 600,
-            textAlign: "center",
-          }}
-        >
-          🔒 Debes cambiar tu contraseña temporal antes de continuar. Hazlo en esta pantalla (Contraseña → Nueva contraseña → Guardar).
-        </div>
-      )}
-      {children}
-    </>
-  );
+  // Sin banner: la ventana /change-password (aislada, sin menú) ya muestra el mensaje.
+  return <>{children}</>;
 };
 
 export default ForcePasswordChange;
