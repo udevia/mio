@@ -121,6 +121,20 @@ const CustomNav: React.FC = () => {
     });
   };
 
+  // Al navegar a una opción, llevar el scroll de la PÁGINA (no el del menú) al top.
+  // El admin de Payload scrollea en window y/o en su wrapper de contenido; cubrimos
+  // ambos y repetimos en el siguiente frame porque el contenido nuevo monta después.
+  const scrollPageTop = () => {
+    const doScroll = () => {
+      window.scrollTo({ top: 0 });
+      document
+        .querySelectorAll(".template-default__wrap, .template-default, main")
+        .forEach((el) => (el as HTMLElement).scrollTo?.({ top: 0 }));
+    };
+    doScroll();
+    requestAnimationFrame(doScroll);
+  };
+
   const visible = useMemo(() => {
     const query = q.trim().toLowerCase();
     return DOMAINS
@@ -166,7 +180,7 @@ const CustomNav: React.FC = () => {
                 <ul className="cnav__items">
                   {d.items.map((it) => (
                     <li key={it.to}>
-                      <NavLink to={it.to} activeClassName="active" className="cnav__link">
+                      <NavLink to={it.to} activeClassName="active" className="cnav__link" onClick={scrollPageTop}>
                         <span className="cnav__dot" aria-hidden />
                         <span>{it.label}</span>
                       </NavLink>
@@ -188,7 +202,8 @@ const CustomNav: React.FC = () => {
 };
 
 const CSS = `
-.cnav { --cn-accent: #0f766e; display:flex; flex-direction:column; height:100%; min-height:0;
+.cnav { --cn-accent: #0f766e; display:flex; flex-direction:column;
+  height:100vh; position:sticky; top:0; align-self:flex-start; min-height:0;
   font-family: var(--font-body, ui-sans-serif, system-ui, sans-serif); color: var(--theme-elevation-800); }
 @media (prefers-color-scheme: dark){ .cnav { --cn-accent: #4bc5b9; } }
 .cnav__brand { font-size:15px; font-weight:800; letter-spacing:-.01em; padding:20px 20px 12px; color: var(--theme-elevation-1000); }
