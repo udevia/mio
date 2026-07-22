@@ -22,8 +22,9 @@ const ForcePasswordChange: React.FC<{ children?: React.ReactNode }> = ({ childre
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
         if (!alive) return;
-        const u = d?.user;
-        setMustChange(u?.collection === "admins" && u?.mustChangePassword === true);
+        // OJO: /api/admins/me devuelve `collection` en la RAÍZ (d.collection), NO en
+        // d.user.collection. Chequearlo dentro de user daba undefined → nunca redirigía.
+        setMustChange(d?.collection === "admins" && d?.user?.mustChangePassword === true);
       })
       .catch(() => { if (alive) setMustChange(false); });
     return () => { alive = false; };
