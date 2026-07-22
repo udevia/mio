@@ -1,4 +1,4 @@
-import React, { useEffect } from "react";
+import React, { useEffect, useState } from "react";
 import { useAuth } from "payload/components/utilities";
 import { useHistory, useLocation } from "react-router-dom";
 
@@ -10,8 +10,28 @@ const ForcePasswordChange: React.FC<{ children?: React.ReactNode }> = ({ childre
   const { user }: any = useAuth();
   const history = useHistory();
   const location = useLocation();
+  const [mustChange, setMustChange] = useState(false);
 
-  const mustChange = user?.collection === "admins" && user?.mustChangePassword === true;
+  // El user de useAuth() NO trae de forma fiable los campos custom (mismo motivo por
+  // el que CustomNav consulta /api/admins/me para el rol). Leer mustChangePassword de
+  // useAuth daba undefined → nunca redirigía. Lo tomamos del endpoint. Re-consultamos
+  // al cambiar de usuario (login) y al navegar, para levantar el bloqueo apenas cambie
+  // su clave (el hook backend pone el flag en false al guardar la nueva contraseña).
+  // ponytail: 1 fetch /me por navegación; barato. Optimizar solo si molesta.
+  useEffect(() => {
+    if (!user) { setMustChange(false); return; }
+    let alive = true;
+    fetch("/api/admins/me", { credentials: "include" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (!alive) return;
+        const u = d?.user;
+        setMustChange(u?.collection === "admins" && u?.mustChangePassword === true);
+      })
+      .catch(() => { if (alive) setMustChange(false); });
+    return () => { alive = false; };
+  }, [user?.id, location.pathname]);
+
   const onAllowedPath =
     location.pathname.includes("/account") || location.pathname.includes("/logout");
 
