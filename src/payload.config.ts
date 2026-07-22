@@ -66,6 +66,7 @@ import CxPReportView from './components/CxPReportView';
 import PickingView from './components/PickingView';
 import LotRegularizer from './components/LotRegularizer';
 import ExpiryReportView from './components/ExpiryReportView';
+import { DefaultTemplate } from 'payload/components/templates';
 
 const corsOrigins: string[] = (ALLOWED_ORIGINS && Array.isArray(ALLOWED_ORIGINS) && ALLOWED_ORIGINS.length > 0) 
   ? [...ALLOWED_ORIGINS] 
@@ -76,6 +77,14 @@ const corsOrigins: string[] = (ALLOWED_ORIGINS && Array.isArray(ALLOWED_ORIGINS)
 // venir de PAYLOAD_PUBLIC_SERVER_URL (si no, el cliente cae al fallback y apunta al
 // dominio equivocado). Debe estar presente EN EL BUILD (ver build:payload que carga .env).
 const serverURL = process.env.PAYLOAD_PUBLIC_SERVER_URL || process.env.PAYLOAD_URL || (process.env.NODE_ENV === 'production' ? 'https://galpon.loanmayorista.site' : CURRENT_BACKEND_URL) || 'https://galpon.loanmayorista.site';
+
+// Envuelve una vista custom con el layout del admin (nav lateral + chrome), igual
+// que CreateUserView/ServerLogsDashboard que ya usan <DefaultTemplate> por dentro.
+// Así las demás vistas dejan de verse "sueltas" sin menú. Se usa React.createElement
+// (no JSX) porque este archivo es .ts. No envolver componentes que YA traen el
+// template por dentro (doble chrome).
+const withTemplate = (Comp: React.ComponentType<any>): React.FC => () =>
+  React.createElement(DefaultTemplate as any, null, React.createElement(Comp));
 
 export default buildConfig({
   serverURL: serverURL,
@@ -91,16 +100,16 @@ export default buildConfig({
       Nav: CustomNav,
       providers: [ForcePasswordChange],
       routes: [
-        { path: '/kardex-report', Component: KardexReportView },
-        { path: '/reporting', Component: ReportingCentral },
-        { path: '/purchase-suggestion', Component: PurchaseSuggestionView },
-        { path: '/reception-tool', Component: ReceptionTool },
-        { path: '/purchase-tool', Component: PurchaseTool },
-        { path: '/supplier-payments', Component: SupplierPaymentTool },
-        { path: '/cxp-aging', Component: CxPReportView },
-        { path: '/warehouse-picking', Component: PickingView },
-        { path: '/lot-regularizer', Component: LotRegularizer },
-        { path: '/expiry-report', Component: ExpiryReportView },
+        { path: '/kardex-report', Component: withTemplate(KardexReportView) },
+        { path: '/reporting', Component: withTemplate(ReportingCentral) },
+        { path: '/purchase-suggestion', Component: withTemplate(PurchaseSuggestionView) },
+        { path: '/reception-tool', Component: withTemplate(ReceptionTool) },
+        { path: '/purchase-tool', Component: withTemplate(PurchaseTool) },
+        { path: '/supplier-payments', Component: withTemplate(SupplierPaymentTool) },
+        { path: '/cxp-aging', Component: withTemplate(CxPReportView) },
+        { path: '/warehouse-picking', Component: withTemplate(PickingView) },
+        { path: '/lot-regularizer', Component: withTemplate(LotRegularizer) },
+        { path: '/expiry-report', Component: withTemplate(ExpiryReportView) },
         { path: '/server-logs', Component: ServerLogsDashboard },
         { path: '/create-user', Component: CreateUserView },
       ],
