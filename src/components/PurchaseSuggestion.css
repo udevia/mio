@@ -137,9 +137,55 @@
 .badge-medium { background-color: #ffedd5; color: #9a3412; }
 .badge-low { background-color: #f3f4f6; color: #374151; }
 
-.stock-info {
-    font-size: 12px;
-    color: #4b5563;
+.stock-breakdown {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 145px;
+}
+
+.stock-total-badge {
+  font-size: 12px;
+  font-weight: 600;
+  color: #1e293b;
+  background-color: #f1f5f9;
+  padding: 3px 8px;
+  border-radius: 4px;
+  display: inline-block;
+  border-left: 3px solid #3b82f6;
+  width: fit-content;
+}
+
+.stock-detail-pills {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.stock-pill {
+  font-size: 10px;
+  font-weight: 500;
+  padding: 2px 6px;
+  border-radius: 4px;
+  white-space: nowrap;
+}
+
+.stock-pill.main {
+  background-color: #eff6ff;
+  color: #1d4ed8;
+  border: 1px solid #bfdbfe;
+}
+
+.stock-pill.rec {
+  background-color: #f0fdf4;
+  color: #15803d;
+  border: 1px solid #bbf7d0;
+}
+
+.stock-pill.show {
+  background-color: #faf5ff;
+  color: #7e22ce;
+  border: 1px solid #e9d5ff;
 }
 
 .cell-suggested {
@@ -156,6 +202,35 @@
     background-color: white;
     border-radius: 8px;
     color: #6b7280;
+}
+
+.placeholder-card {
+  text-align: center;
+  padding: 48px 24px;
+  background-color: white;
+  border-radius: 12px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+  border: 2px dashed #cbd5e1;
+}
+
+.placeholder-card .placeholder-icon {
+  font-size: 44px;
+  margin-bottom: 12px;
+}
+
+.placeholder-card h3 {
+  font-size: 18px;
+  font-weight: 700;
+  color: #1e293b;
+  margin-bottom: 8px;
+}
+
+.placeholder-card p {
+  font-size: 14px;
+  color: #64748b;
+  max-width: 520px;
+  margin: 0 auto;
+  line-height: 1.5;
 }
 
 .stats-summary {

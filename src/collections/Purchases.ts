@@ -49,6 +49,50 @@ export const buildProductUpdate = (
   return [{ $set: pipelineSet }];
 };
 
+// Construye el update de producto. Sin campos addToSet devuelve el $set clásico.
+// Con addToSet usa un PIPELINE de agregación que NORMALIZA el campo a array antes de
+// unir: si en la BD el campo quedó como string plano (dato legado de imports/A2 —
+// p.ej. 'supplier'), un $addToSet clásico lanza "Cannot apply $addToSet to non-array
+// field" y aborta el guardado de la compra. Con $setUnion sobre el valor normalizado
+// la compra nunca falla por este motivo. Requiere Mongo 4.2+ (prod corre 7.0).
+// ponytail: $setUnion ve "id" (string) y ObjectId("id") como distintos, así que un
+// supplier legado string puede quedar duplicado en la lista (cosmético, no rompe).
+// Limpieza definitiva = migración de tipos del array (script aparte).
+export const buildProductUpdate = (
+  setData: Record<string, any>,
+  addToSetData?: Record<string, any>,
+): Record<string, any> | any[] => {
+  const addEntries = Object.entries(addToSetData || {}).filter(
+    ([, v]) => v !== undefined && v !== null,
+  );
+
+  if (addEntries.length === 0) {
+    return { $set: setData };
+  }
+
+  const pipelineSet: Record<string, any> = {};
+  // Los valores de setData van como $literal para que el pipeline no interprete un
+  // string tipo "$campo" como referencia a un campo.
+  for (const [k, v] of Object.entries(setData || {})) pipelineSet[k] = { $literal: v };
+  for (const [field, val] of addEntries) {
+    const values = Array.isArray(val) ? val : [val];
+    const path = `$${field}`;
+    pipelineSet[field] = {
+      $setUnion: [
+        {
+          $cond: [
+            { $eq: [{ $type: path }, 'array'] },
+            path,
+            { $cond: [{ $in: [{ $type: path }, ['missing', 'null']] }, [], [path]] },
+          ],
+        },
+        values,
+      ],
+    };
+  }
+  return [{ $set: pipelineSet }];
+};
+
 // Helper para actualizar SOLO un campo en MongoDB sin tocar 'quantity'
 // Evita la race condition donde payload.update() hace $set del documento completo
 const safeUpdateProductField = async (payloadRef: any, productId: string, setData: Record<string, any>, addToSetData?: Record<string, any>) => {

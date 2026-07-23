@@ -327,7 +327,7 @@ router.get('/api/purchases/suggestion', async (req, res) => {
         const histVelocity = salesHistorical / (historicalDaysNeeded || 1);
 
         const targetStock = (combinedVelocity * leadTime) * safetyFactor;
-        const currentAvailability = (prod.stockMain || 0) + (prod.stockReception || 0);
+        const currentAvailability = (prod.stockMain || 0) + (prod.stockReception || 0) + (prod.stockShowroom || 0);
         
         let suggestionQty = targetStock - currentAvailability;
         if (suggestionQty < 0) suggestionQty = 0;
@@ -356,6 +356,8 @@ router.get('/api/purchases/suggestion', async (req, res) => {
             supplier: prod.supplier,
             stockMain: prod.stockMain || 0,
             stockReception: prod.stockReception || 0,
+            stockShowroom: prod.stockShowroom || 0,
+            totalStock: currentAvailability,
             recentVelocity: round2(recentVelocity),
             historicalVelocity: round2(histVelocity),
             combinedVelocity: round2(combinedVelocity),

@@ -10,6 +10,7 @@ const PurchaseSuggestionView: React.FC = () => {
   
   const [loading, setLoading] = useState(false);
   const [creatingPO, setCreatingPO] = useState(false);
+  const [hasCalculated, setHasCalculated] = useState(false);
   const [stats, setStats] = useState<any>(null);
   
   // Filtros
@@ -57,6 +58,7 @@ const PurchaseSuggestionView: React.FC = () => {
           totalItemsAnalyzed: data.totalItemsAnalyzed,
           usingHistoricalData: data.usingHistoricalData
         });
+        setHasCalculated(true);
       } else {
         toast.error('Error: ' + data.error);
       }
@@ -117,7 +119,6 @@ const PurchaseSuggestionView: React.FC = () => {
 
   useEffect(() => {
     fetchFilters();
-    fetchSuggestions();
   }, []);
 
   // Ordenamiento
@@ -169,6 +170,11 @@ const PurchaseSuggestionView: React.FC = () => {
         bValue = priority[b.urgency] || 0;
       }
 
+      if (sortConfig.key === 'totalStock') {
+        aValue = a.totalStock ?? ((a.stockMain || 0) + (a.stockReception || 0) + (a.stockShowroom || 0));
+        bValue = b.totalStock ?? ((b.stockMain || 0) + (b.stockReception || 0) + (b.stockShowroom || 0));
+      }
+
       if (aValue < bValue) return sortConfig.direction === 'asc' ? -1 : 1;
       if (aValue > bValue) return sortConfig.direction === 'asc' ? 1 : -1;
       return 0;
@@ -190,10 +196,10 @@ const PurchaseSuggestionView: React.FC = () => {
               <span className="historical-badge-info">📅 Histórico SQL 2025-26 ACTIVO</span>
             )}
           </h1>
-          <p className="subtitle">Análisis global basado en velocidad de ventas (actual + hist) y niveles de stock.</p>
+          <p className="subtitle">Análisis global basado en velocidad de ventas (actual + hist) y niveles de stock (Sala, Recepción y Showroom).</p>
         </div>
 
-        {stats && (
+        {stats && hasCalculated && (
           <div className="stats-summary">
             <div className="stat-card">
               <span className="stat-label">💰 Inversión Estimada</span>
@@ -270,21 +276,29 @@ const PurchaseSuggestionView: React.FC = () => {
           </div>
 
           <button className="btn-refresh" onClick={fetchSuggestions} disabled={loading}>
-            {loading ? 'Calculando...' : '🔍 Actualizar'}
+            {loading ? 'Calculando...' : hasCalculated ? '🔍 Recalcular Sugerido' : '🔍 Calcular Sugerido'}
           </button>
         </div>
 
-        <div className="actions-bar">
-           <button 
-             className="btn-po" 
-             onClick={handleGeneratePO} 
-             disabled={creatingPO || !selectedSupplier || suggestions.length === 0}
-           >
-             {creatingPO ? 'Generando...' : '📝 Generar Orden de Compra'}
-           </button>
-        </div>
+        {hasCalculated && (
+          <div className="actions-bar">
+             <button 
+               className="btn-po" 
+               onClick={handleGeneratePO} 
+               disabled={creatingPO || !selectedSupplier || suggestions.length === 0}
+             >
+               {creatingPO ? 'Generando...' : '📝 Generar Orden de Compra'}
+             </button>
+          </div>
+        )}
 
-        {suggestions.length > 0 ? (
+        {!hasCalculated ? (
+          <div className="no-data placeholder-card">
+            <div className="placeholder-icon">💡</div>
+            <h3>Módulo de Sugerido Inteligente de Compras</h3>
+            <p>Selecciona los filtros deseados (Proveedor, Categoría, Días de Análisis o Lead Time) y haz clic en el botón <strong>"🔍 Calcular Sugerido"</strong> para iniciar el análisis.</p>
+          </div>
+        ) : suggestions.length > 0 ? (
           <div className="table-container">
             <table className="suggestion-table">
               <thead>
@@ -292,7 +306,7 @@ const PurchaseSuggestionView: React.FC = () => {
                   <th onClick={() => requestSort('name')} className="sortable">Producto {getSortIcon('name')}</th>
                   <th onClick={() => requestSort('supplier')} className="sortable">Proveedor {getSortIcon('supplier')}</th>
                   <th onClick={() => requestSort('urgency')} className="sortable">Urgencia {getSortIcon('urgency')}</th>
-                  <th onClick={() => requestSort('stockMain')} className="sortable">Sala / Rec {getSortIcon('stockMain')}</th>
+                  <th onClick={() => requestSort('totalStock')} className="sortable">Existencias (Almacenes) {getSortIcon('totalStock')}</th>
                   <th title="Promedio de unidades vendidas por día (unificando ERP actual e históricos SQL)" onClick={() => requestSort('combinedVelocity')} className="sortable">Prom. Venta Diaria {getSortIcon('combinedVelocity')}</th>
                   <th onClick={() => requestSort('projectedMonthlySales')} className="sortable">Venta Proy. (Mes) {getSortIcon('projectedMonthlySales')}</th>
                   <th onClick={() => requestSort('targetStock')} className="sortable">Stock Obj. {getSortIcon('targetStock')}</th>
@@ -315,9 +329,15 @@ const PurchaseSuggestionView: React.FC = () => {
                        </span>
                     </td>
                     <td>
-                       <div className="stock-info">
-                         <span>S: {s.stockMain}</span>
-                         <span>R: {s.stockReception}</span>
+                       <div className="stock-breakdown">
+                         <div className="stock-total-badge">
+                           Disp: <strong>{s.totalStock ?? ((s.stockMain || 0) + (s.stockReception || 0) + (s.stockShowroom || 0))}</strong>
+                         </div>
+                         <div className="stock-detail-pills">
+                           <span className="stock-pill main" title="Stock en Sala de Ventas">Sala: {s.stockMain || 0}</span>
+                           <span className="stock-pill rec" title="Stock en Recepción">Rec: {s.stockReception || 0}</span>
+                           <span className="stock-pill show" title="Stock en Showroom">Show: {s.stockShowroom || 0}</span>
+                         </div>
                        </div>
                     </td>
                     <td className="center-text highlight-col">{s.combinedVelocity}</td>
@@ -339,7 +359,7 @@ const PurchaseSuggestionView: React.FC = () => {
           </div>
         ) : (
           <div className="no-data">
-             {loading ? 'Consultando historial de ventas...' : 'No se encontraron productos con necesidad de reposición.'}
+             {loading ? 'Consultando historial de ventas y stock...' : 'No se encontraron productos que requieran reposición.'}
           </div>
         )}
       </div>
