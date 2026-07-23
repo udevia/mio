@@ -67,14 +67,23 @@ function resolveActor(req: any): { actorId?: string; actorCollection?: string; a
 export function logAudit(entry: {
   collectionSlug: string;
   docId?: string;
-  operation: "create" | "update" | "delete";
+  operation: "create" | "update" | "delete" | "login";
   req?: any;
   changes?: Record<string, any>;
   docSnapshot?: any;
   sourceOverride?: string;
+  // En afterLogin req.user aún no está poblado; se pasa el actor explícito.
+  actorOverride?: { id?: string; collection?: string; label?: string };
 }): void {
   try {
-    const actor = resolveActor(entry.req);
+    const actor = entry.actorOverride
+      ? {
+          actorId: entry.actorOverride.id,
+          actorCollection: entry.actorOverride.collection,
+          actorLabel: entry.actorOverride.label || entry.actorOverride.id || "?",
+          source: resolveActor(entry.req).source,
+        }
+      : resolveActor(entry.req);
     const summary = `${entry.operation} ${entry.collectionSlug}${entry.docId ? " #" + entry.docId : ""} · ${actor.actorLabel}`;
     payload
       .create({
@@ -124,6 +133,20 @@ function auditHooksFor(slug: string) {
       logAudit({ collectionSlug: slug, docId: id ?? doc?.id, operation: "delete", req, docSnapshot: safeVal(doc) });
       return doc;
     },
+    // Registra el inicio de sesión. Se dispara para CUALQUIER camino que use
+    // payload.login (panel nativo y el login unificado del front /api/auth, que llama
+    // payload.login por colección). En afterLogin req.user aún no está, por eso el actor
+    // se pasa explícito.
+    afterLogin: async ({ user, req }: any) => {
+      if (!user) return;
+      logAudit({
+        collectionSlug: slug,
+        docId: String(user.id),
+        operation: "login",
+        req,
+        actorOverride: { id: String(user.id), collection: slug, label: user.email || user.name || String(user.id) },
+      });
+    },
   };
 }
 
@@ -134,14 +157,17 @@ export function withAuditHooks(collections: CollectionConfig[]): CollectionConfi
     if (AUDIT_EXCLUDED.has(col.slug)) return col;
     const audit = auditHooksFor(col.slug);
     const h = col.hooks || {};
-    return {
-      ...col,
-      hooks: {
-        ...h,
-        beforeChange: [...(h.beforeChange || []), audit.beforeChange],
-        afterChange: [...(h.afterChange || []), audit.afterChange],
-        afterDelete: [...(h.afterDelete || []), audit.afterDelete],
-      },
+    const hooks: any = {
+      ...h,
+      beforeChange: [...(h.beforeChange || []), audit.beforeChange],
+      afterChange: [...(h.afterChange || []), audit.afterChange],
+      afterDelete: [...(h.afterDelete || []), audit.afterDelete],
     };
+    // afterLogin solo existe en colecciones de autenticación (admins, users,
+    // vendedores, supervisores). Payload no lo dispara en las demás.
+    if ((col as any).auth) {
+      hooks.afterLogin = [...(h.afterLogin || []), audit.afterLogin];
+    }
+    return { ...col, hooks };
   });
 }

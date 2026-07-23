@@ -23,7 +23,7 @@ const AuditLogs: CollectionConfig = {
     { name: "summary", type: "text", admin: { readOnly: true } },
     { name: "collectionSlug", type: "text", required: true, index: true },
     { name: "docId", type: "text", index: true },
-    { name: "operation", type: "select", required: true, options: ["create", "update", "delete"] },
+    { name: "operation", type: "select", required: true, options: ["create", "update", "delete", "login"] },
     { name: "actorLabel", type: "text", admin: { description: "Identificación del actor en texto plano (persiste aunque se borre el usuario)." } },
     { name: "actorId", type: "text", index: true },
     { name: "actorCollection", type: "text" },
