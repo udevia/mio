@@ -2175,9 +2175,15 @@ payload.init({
     app.use("/api/sistema-picking", requirePermission("inventory", "read"), pickingRouter);
     payload.logger.info("Rutas de picking registradas en /api/sistema-picking/lista");
 
-    // purchase-suggestion: herramienta de compras. La creación de O.C. la enforcea
-    // además la colección purchase-orders (crudAccess 'purchasing').
-    app.use(requirePermission("purchasing", "read"), purchaseSuggestionRouter);
+    // purchase-suggestion: herramienta de compras (rutas absolutas /api/purchases/*).
+    // OJO: el permiso se acota al prefijo /api/purchases. Antes iba como middleware SIN
+    // path en app.use(...), por lo que requirePermission('purchasing','read') se aplicaba
+    // a TODAS las rutas montadas después (admin-users, server-logs) → un usuario sin ese
+    // permiso (p.ej. recién creado con mustChangePassword) recibía 403 "Sin permiso" al
+    // cambiar su propia contraseña. La creación de O.C. la enforcea además la colección
+    // purchase-orders (crudAccess 'purchasing').
+    app.use("/api/purchases", requirePermission("purchasing", "read"));
+    app.use(purchaseSuggestionRouter);
     payload.logger.info("Rutas de sugerencia de compra registradas en /api/purchases");
 
     app.use("/api/admin-users", require("./routes/admin-users").default);
