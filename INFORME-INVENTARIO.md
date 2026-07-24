@@ -122,12 +122,32 @@ Una segunda auditoría sobre la rama ya corregida encontró y arregló:
 - **Transformación**: `POST /order/:id/reset` recupera órdenes atascadas en
   `processing` tras un crash (solo si no hay movimientos aplicados).
 
+### 9. Entrada sin lote → lote INICIAL (hallazgo de la simulación de un día)
+Una simulación e2e de un día completo de almacén (arrancando del sugerido) destapó
+que el stock que entra por **ajuste de cargo, balance inicial o import** subía el
+bucket del producto pero **no creaba lote** (el motor solo creaba lote si el `'in'`
+traía `lotNumber`). Al vender por FEFO, el fallback empujaba el lote INICIAL a
+negativo → el bucket quedaba correcto pero `suma de lotes` divergía (40 uds en la
+sim). El Kardex reconciliaba (por eso `quantity==buckets` no lo detectaba); rompía
+`bucket==lotes`. Fix: todo `'in'` sin lote se canaliza al lote INICIAL del almacén,
+simétrico al fallback de salida. Con esto `bucket == suma de lotes` se sostiene
+siempre, incluso para stock de ajustes/import.
+
 ### Verificación
-- **956 tests unitarios** (jest) verdes, gate de cobertura 100% stmts/lines/funcs.
+- **958 tests unitarios** (jest) verdes, gate de cobertura 100% stmts/lines/funcs.
   Cada bug tiene un test de regresión que falla contra el código anterior.
-- **Suite e2e** (`e2e/`, Playwright + aserciones Mongo) verde contra un dump real:
-  cada flujo se ejercita por el endpoint/pantalla del operador y se verifican los
-  invariantes stock↔lotes↔kardex antes/después. Ver `e2e/README.md`.
+- **Suite e2e** (`e2e/`, Playwright + aserciones Mongo, 13 specs) verde 2× contra un
+  dump real: cada flujo se ejercita por el endpoint/pantalla del operador y se
+  verifican los invariantes stock↔lotes↔kardex antes/después. Incluye:
+  - `06-dia-completo`: simula un día (sugerido→OC→recepción→facturación→
+    transformación→ventas→merma→traspaso) y al cierre **reconstruye el stock desde el
+    Kardex** exigiendo `bucket == suma de movimientos == suma de lotes` en los 4
+    almacenes de los 3 productos.
+  - `07-caos`: acciones adversariales (re-completar, borrar aplicado, sobreventa,
+    cantidades negativas, traspaso imposible, doble anulación+eliminar, retry
+    concurrente de transformación, escritura directa al kardex). Cada intento se
+    rechaza o es no-op; el ledger cierra reconciliado.
+  Ver `e2e/README.md`.
 - **A2 verificado inactivo en producción** (SSH read-only, jul 2026): sin variables
   A2 en el `.env` de prod (autosync default `false`), 0 movimientos A2/import en el
   Kardex jamás, y 0 líneas `[Sync A2]`/`[A2 Push]` en los logs de pm2 (66h uptime).
