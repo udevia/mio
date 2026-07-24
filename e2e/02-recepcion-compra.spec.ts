@@ -140,5 +140,26 @@ test.describe('Recepción y compra — integridad', () => {
 
     const snap2 = await snapshotProduct(productId);
     expect(snap2.stockMain).toBe(before.stockMain + 10); // nada se duplicó
+
+    // Guard de anulación de recepción: la mercancía de RC-2 ya pasó a MAIN vía la
+    // compra facturada, así que anular la recepción debe RECHAZARSE limpio (antes
+    // dejaba el doc atascado en 'cancelled' con reverso a medias).
+    const cancelRc = await updateDoc(request, token, 'receptions', rc.id, { status: 'cancelled' });
+    expect(cancelRc.ok, 'anular recepción ya facturada debe rechazarse').toBeFalsy();
+    // La recepción sigue 'completed', no quedó atascada en 'cancelled'
+    const rcDoc: any = await (await db()).collection('receptions').findOne({ receptionNumber: 'E2E-RC-2' });
+    expect(rcDoc.status).toBe('completed');
+
+    // Anular la COMPRA sí funciona: repone RECEPTION y descarga MAIN, y su CxP
+    // (a crédito, sin pagos) queda cancelada.
+    const cancelCompra = await updateDoc(request, token, 'compras', compra.id, { status: 'cancelled' });
+    expect(cancelCompra.ok, JSON.stringify(cancelCompra.body)).toBeTruthy();
+    const snap3 = await snapshotProduct(productId);
+    console.log('[anulación compra]', diffSnapshots(before, snap3));
+    expect(snap3.stockMain).toBe(before.stockMain);       // MAIN descargado
+    expect(snap3.stockReception).toBe(before.stockReception + 10); // repuesto a RECEPTION
+    assertQuantityEqualsBuckets(snap3, 'tras anular compra');
+    const cxp: any = await (await db()).collection('cxp').findOne({ purchase: compra.id });
+    if (cxp) expect(cxp.status).toBe('cancelled');
   });
 });

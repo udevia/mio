@@ -6,6 +6,7 @@ import {
   releaseInventoryProcessing,
   claimInventoryReversal,
   releaseInventoryReversal,
+  restoreStatusRaw,
   assertDocumentLifecycle,
   assertDeletableInventoryDoc,
   relId,
@@ -219,7 +220,9 @@ const InternalTransfers: CollectionConfig = {
                       warehouse: doc.toWarehouse,
                       concept: 'cancellation',
                       quantity: Math.abs(Number(m.quantity) || 0),
-                      lot: relId(m.lot),
+                      // m viene de un find crudo de Mongoose: m.lot es ObjectId, no
+                      // un doc poblado. String() da el hex; relId(ObjectId) daría el Buffer.
+                      lot: m.lot ? String(m.lot) : undefined,
                       referenceDocument: `Anulación Traspaso: ${doc.id}`,
                       user: userRef,
                       notes: `Descargo de destino por anulación del traspaso ${doc.id}.`,
@@ -246,6 +249,9 @@ const InternalTransfers: CollectionConfig = {
             }
           } catch (err: any) {
             await releaseInventoryReversal(req, 'internal-transfers', doc.id);
+            // Payload ya commiteó 'cancelled'; devolverlo a 'completed' para no dejar
+            // el traspaso congelado con el inventario a medio revertir.
+            await restoreStatusRaw(req, 'internal-transfers', doc.id, 'completed');
             console.error(`[Transfers] CRÍTICO: Error revirtiendo traspaso ${doc.id}:`, err);
             throw new Error(`Error revirtiendo el traspaso ${doc.id}: ${err.message}`);
           }

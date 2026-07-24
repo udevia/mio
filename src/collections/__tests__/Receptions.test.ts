@@ -262,6 +262,38 @@ describe('Receptions afterChange — Kardex y descuento de OC', () => {
       })
     ).rejects.toThrow('No se pudo anular la recepción');
     expect(failing.selfModel.updateOne).toHaveBeenCalledWith({ _id: 'r7' }, { $set: { inventoryRevertedAt: null } });
+    // Fix: restaurar status a 'completed' (Payload ya commiteó 'cancelled')
+    expect(failing.selfModel.updateOne).toHaveBeenCalledWith({ _id: 'r7' }, { $set: { status: 'completed' } });
+  });
+});
+
+describe('Receptions beforeChange — guard de anulación', () => {
+  const beforeChange = getHook(Receptions, 'beforeChange');
+
+  const payloadWithLot = (qtyInReception: number) => makeMockPayload({
+    collections: { 'inventory-lots': { Model: { findOne: jest.fn().mockResolvedValue({ quantity: qtyInReception }) } } },
+  });
+
+  it('bloquea anular si el lote ya no está en RECEPTION (ya facturado a Sala)', async () => {
+    await expect(
+      beforeChange({
+        data: { status: 'cancelled' },
+        originalDoc: { status: 'completed', items: [{ product: 'p1', quantityReceived: 20, lotNumber: 'L-1' }] },
+        operation: 'update',
+        req: makeReq(payloadWithLot(0)),
+      })
+    ).rejects.toThrow('ya no está en Recepción');
+  });
+
+  it('permite anular si el lote sigue completo en RECEPTION', async () => {
+    const data = { status: 'cancelled' };
+    const out = await beforeChange({
+      data,
+      originalDoc: { status: 'completed', items: [{ product: 'p1', quantityReceived: 20, lotNumber: 'L-1' }] },
+      operation: 'update',
+      req: makeReq(payloadWithLot(20)),
+    });
+    expect(out).toBe(data);
   });
 });
 

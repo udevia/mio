@@ -94,6 +94,40 @@ describe('GET /api/purchases/suggestion', () => {
     const s = res.json.mock.calls[0][0].suggestions.find((x: any) => x.id === 'p1');
     expect(s.inTransit).toBe(3);
   });
+
+  it('OC con línea de UNIDAD detal acredita el tránsito al bulto padre dividido por capacity', async () => {
+    // unidad U1 → bulto B1, 12 uds/bulto. OC pide 24 unidades → 2 bultos en tránsito.
+    p.find.mockImplementation(async ({ collection, where }: any) => {
+      if (collection === 'productos' && where?.bultoVariant) {
+        return { docs: [{ id: 'U1', code: 'U1', bultoVariant: 'B1', unitsPerBulto: 12 }], hasNextPage: false };
+      }
+      if (collection === 'purchase-orders' && where?.status) {
+        return { docs: [{ items: [{ product: 'U1', quantity: 24, pendingQuantity: 24 }] }], hasNextPage: false };
+      }
+      if (collection === 'productos' && where?.and) {
+        // el producto evaluado es el BULTO padre (las unidades se filtran por bultoVariant)
+        return { docs: [{ id: 'B1', code: 'B1', title: 'Bulto', stockMain: 0, lastPurchaseCost: 1 }], hasNextPage: false };
+      }
+      return { docs: [], hasNextPage: false };
+    });
+    const res = makeRes();
+    await h({ query: { showAll: 'true' } }, res);
+    const s = res.json.mock.calls[0][0].suggestions.find((x: any) => x.id === 'B1');
+    // 24 unidades / 12 = 2 bultos en tránsito, acreditados al padre B1 (antes quedaba huérfano)
+    expect(s.inTransit).toBe(2);
+  });
+
+  it('la ventana moderna acota por ERP_START_DATE (greater_than_equal), no solo dateThreshold', async () => {
+    let ordenesWhere: any;
+    p.find.mockImplementation(async ({ collection, where }: any) => {
+      if (collection === 'ordenes') { ordenesWhere = where; }
+      return { docs: [], hasNextPage: false };
+    });
+    await h({ query: { days: '180' } }, makeRes()); // 180d retrocede antes del 2026-03-23
+    expect(ordenesWhere.createdAt.greater_than_equal).toBeDefined();
+    // la cota es la fecha más tardía: ERP_START_DATE (2026-03-23), no dateThreshold (~ene)
+    expect(ordenesWhere.createdAt.greater_than_equal >= '2026-03-23').toBe(true);
+  });
 });
 
 describe('POST /api/purchases/bulk-po', () => {

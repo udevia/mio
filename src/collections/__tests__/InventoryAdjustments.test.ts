@@ -210,6 +210,7 @@ describe('InventoryAdjustments — afterChange (genera Kardex)', () => {
     ).rejects.toThrow('Error revirtiendo el ajuste adj6');
     expect(payload.create.mock.calls[0][0].data.type).toBe('in'); // shrinkage=out → reverso in
     expect(selfModel.updateOne).toHaveBeenCalledWith({ _id: 'adj6' }, { $set: { inventoryRevertedAt: null } });
+    expect(selfModel.updateOne).toHaveBeenCalledWith({ _id: 'adj6' }, { $set: { status: 'completed' } });
   });
 });
 

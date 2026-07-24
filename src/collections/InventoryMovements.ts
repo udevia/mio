@@ -293,7 +293,10 @@ const InventoryMovements: CollectionConfig = {
 
             // Conceptos de salida que consumen lotes. shrinkage/internal_consumption/
             // manual_adjustment descontaban el producto sin tocar lotes (divergencia).
-            const FEFO_OUT_CONCEPTS = ['order', 'transfer', 'decrease_adjustment', 'transformation_out', 'shrinkage', 'internal_consumption', 'manual_adjustment'];
+            // 'cancellation' incluido: los descargos de anulación (compra/traspaso/recepción)
+            // pasan un lote específico, pero si ese lote ya no cubre (vaciado por ventas FEFO
+            // o carrera perdida) deben caer a la cascada en vez de mover solo el bucket.
+            const FEFO_OUT_CONCEPTS = ['order', 'transfer', 'decrease_adjustment', 'transformation_out', 'shrinkage', 'internal_consumption', 'manual_adjustment', 'cancellation'];
 
             // Si viene un lote específico (ej. devolución o ajuste manual a lote concreto):
             // decremento condicional — sin guard, dos procesos concurrentes dejan el lote negativo.
