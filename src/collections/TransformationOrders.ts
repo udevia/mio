@@ -37,6 +37,16 @@ const TransformationOrders: CollectionConfig = {
              }
            }
         }
+
+        // H-03: el estado 'processing' es el lock del endpoint /execute; ningún humano
+        // lo pone ni lo quita a mano (quitarlo re-habilitaría la doble ejecución).
+        if (
+          operation === 'update' &&
+          (data.status === 'processing' || originalDoc?.status === 'processing') &&
+          req && req.payloadAPI !== 'local'
+        ) {
+          throw new Error('Bloqueo de Seguridad (H-03): el estado "En Proceso" lo gestiona el sistema durante la transformación. Espere a que termine o reintente desde la herramienta.');
+        }
         return data;
       }
     ]
@@ -49,6 +59,7 @@ const TransformationOrders: CollectionConfig = {
       required: true,
       options: [
         { label: 'Pendiente (Borrador)', value: 'pending' },
+        { label: 'En Proceso (Sistema)', value: 'processing' },
         { label: 'Completada (Solo vía Sistema)', value: 'completed' },
         { label: 'Cancelada', value: 'cancelled' },
       ],

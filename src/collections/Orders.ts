@@ -991,6 +991,18 @@ const afterChangeHook: CollectionAfterChangeHook = async ({
 
         if (statusDoc && isCancellation) {
           console.log(`[Orders] Orden ${doc.number || doc.id} anulada (estado: ${statusDoc.name}). Generando reversión en Kardex y anulando CxC...`);
+
+          // Idempotencia de reversión: sin este lock, anular y luego eliminar (o
+          // re-transicionar a otro estado "anulado") reponía el inventario DOS veces.
+          const ordersModel = (req.payload as any).collections['ordenes'].Model;
+          const revertClaim = await ordersModel.findOneAndUpdate(
+            { _id: doc.id, inventoryReverted: { $ne: true } },
+            { $set: { inventoryReverted: true } }
+          );
+          const shouldRevertInventory = Boolean(revertClaim);
+          if (!shouldRevertInventory) {
+            console.warn(`[Orders] Orden ${doc.number || doc.id}: el inventario ya fue repuesto antes. Se omite la reversión duplicada.`);
+          }
           
           // Anular Cuenta por Cobrar asociada (CxC)
           try {
@@ -1019,7 +1031,8 @@ const afterChangeHook: CollectionAfterChangeHook = async ({
             console.error(`[Orders] Error al intentar anular la CxC para la orden ${doc.id}:`, cxcErr);
           }
 
-          if (doc.products && Array.isArray(doc.products)) {
+          if (shouldRevertInventory && doc.products && Array.isArray(doc.products)) {
+            try {
             for (const item of doc.products) {
               const qty = Number(item.quantity) || 0;
               if (qty <= 0) continue;
@@ -1080,6 +1093,15 @@ const afterChangeHook: CollectionAfterChangeHook = async ({
                 throw new Error(`Error revirtiendo inventario del producto ${productId}: ${anulacionErr.message}`);
               }
             }
+            } catch (revertErr) {
+              // Liberar el lock para que un reintento de anulación pueda completar la reversión.
+              try {
+                await ordersModel.updateOne({ _id: doc.id }, { $set: { inventoryReverted: false } });
+              } catch (unlockErr) {
+                console.error(`[Orders] CRÍTICO: no se pudo liberar el lock de reversión de la orden ${doc.id}:`, unlockErr);
+              }
+              throw revertErr;
+            }
           }
         }
       }
@@ -1092,6 +1114,9 @@ const beforeDeleteHook: CollectionBeforeDeleteHook = async ({
   id,
   req,
 }) => {
+  // Solo liberar el lock de reversión ante fallo si ESTE delete lo reclamó;
+  // liberar un lock ajeno re-habilitaría la doble reposición.
+  let revertClaimedHere = false;
   try {
     // Obtener la orden que se va a eliminar
     const order = await req.payload.findByID({
@@ -1102,6 +1127,33 @@ const beforeDeleteHook: CollectionBeforeDeleteHook = async ({
 
     if (!order || !order.products || !Array.isArray(order.products)) {
       console.log(`[Orders] No se encontraron productos para revertir en orden ${id}`);
+      return;
+    }
+
+    // Idempotencia de reversión: si la orden ya fue anulada (flag) el inventario ya
+    // se repuso; eliminar no debe reponerlo otra vez.
+    const ordersModel = (req.payload as any).collections['ordenes'].Model;
+    const revertClaim = await ordersModel.findOneAndUpdate(
+      { _id: id, inventoryReverted: { $ne: true } },
+      { $set: { inventoryReverted: true } }
+    );
+    if (!revertClaim) {
+      console.warn(`[Orders] Orden ${order.number || id}: inventario ya repuesto por anulación previa. Se elimina sin duplicar la reposición.`);
+      return;
+    }
+    revertClaimedHere = true;
+
+    // Cinturón legacy: órdenes anuladas ANTES de que existiera el flag ya tienen su
+    // movimiento de reposición en el Kardex; detectarlo evita la doble entrada.
+    const movementsModel = (req.payload as any).collections['inventory-movements'].Model;
+    const ref = order.number || id;
+    const previousReversal = await movementsModel.findOne({
+      type: 'in',
+      concept: 'cancellation',
+      referenceDocument: { $in: [`Anulación Orden: ${ref}`, `Eliminación Orden: ${ref}`] },
+    });
+    if (previousReversal) {
+      console.warn(`[Orders] Orden ${ref}: ya existe una reposición en Kardex (legacy). Se elimina sin duplicar.`);
       return;
     }
 
@@ -1179,6 +1231,15 @@ const beforeDeleteHook: CollectionBeforeDeleteHook = async ({
     console.log(`[Orders] Inventario revertido exitosamente vía Kardex para orden ${order.number || id}`);
   } catch (error: any) {
     console.error(`[Orders] CRÍTICO: Error al revertir inventario para orden ${id}:`, error);
+    // Liberar el lock de reversión SOLO si este delete lo reclamó: la eliminación
+    // falló y un reintento debe poder reponer.
+    if (revertClaimedHere) {
+      try {
+        await (req.payload as any).collections['ordenes'].Model.updateOne({ _id: id }, { $set: { inventoryReverted: false } });
+      } catch (unlockErr) {
+        console.error(`[Orders] CRÍTICO: no se pudo liberar el lock de reversión de la orden ${id}:`, unlockErr);
+      }
+    }
     // Lanzar error para que la eliminación falle de forma segura si no se puede garantizar el kardex
     throw new Error(`No se pudo eliminar la orden porque falló la actualización del inventario: ${error.message}`);
   }
@@ -1349,6 +1410,18 @@ const Orders: CollectionConfig = {
       access: {
         update: () => false,
         create: () => false, // No permitir que el cliente lo envíe
+      },
+    },
+    {
+      // Lock de idempotencia: true cuando el inventario de esta orden ya fue repuesto
+      // (por anulación o eliminación). Lo estampa el sistema con el Model crudo.
+      name: "inventoryReverted",
+      type: "checkbox",
+      defaultValue: false,
+      admin: { hidden: true },
+      access: {
+        update: () => false,
+        create: () => false,
       },
     },
     {
