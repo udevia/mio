@@ -99,12 +99,39 @@ sin rastro).
 - La ventana de demanda filtra por `createdAt` (fecha real de venta) en vez de
   `updatedAt` (una orden vieja editada hoy inflaba la demanda del periodo).
 
+### 8. Segundo barrido (regresiones y gaps encontrados tras los fixes)
+Una segunda auditoría sobre la rama ya corregida encontró y arregló:
+- **Documento atascado en `cancelled`.** Los catch de reversión (Receptions,
+  Purchases, Ajustes, Traspasos) no restauraban el `status` que Payload ya había
+  commiteado, así que un fallo a mitad dejaba el documento en `cancelled` con el
+  inventario a medio revertir y congelado por el ciclo de vida. Fix: `restoreStatusRaw`
+  en el catch + guard en `beforeChange` que valida disponibilidad ANTES de commitear
+  (anular una recepción ya facturada a Sala, o una compra cuyo stock ya se vendió,
+  ahora se rechaza con error limpio sin tocar inventario).
+- **Traspaso**: `relId(m.lot)` devolvía el Buffer del ObjectId (viene de un `find`
+  crudo) → la descarga del destino al anular estaba rota. Ahora `String(m.lot)`.
+- **Motor**: `cancellation` añadido a `FEFO_OUT_CONCEPTS`. El descargo de anulación
+  con lote específico agotado (vendido por FEFO o carrera perdida) movía el bucket
+  sin tocar lotes → divergencia. Ahora cae a la cascada FEFO.
+- **CxP de compra anulada**: se cancela si no tiene pagos aplicados; con pagos se
+  deja abierta y se avisa para nota de crédito/devolución (antes quedaba como pasivo
+  abierto sin rastro).
+- **Sugerido**: `inTransit` distribuye combos y unidad→bulto igual que la demanda
+  (antes el tránsito de líneas de unidad/combo quedaba huérfano y se re-sugería); la
+  ventana moderna acota por `ERP_START_DATE` para no doble-contar con el histórico.
+- **Transformación**: `POST /order/:id/reset` recupera órdenes atascadas en
+  `processing` tras un crash (solo si no hay movimientos aplicados).
+
 ### Verificación
-- **942 tests unitarios** (jest) verdes, gate de cobertura 100% stmts/lines/funcs.
+- **956 tests unitarios** (jest) verdes, gate de cobertura 100% stmts/lines/funcs.
   Cada bug tiene un test de regresión que falla contra el código anterior.
-- **Suite e2e** (`e2e/`, Playwright + aserciones Mongo, 11 specs) verde contra un
-  dump real: cada flujo se ejercita por el endpoint/pantalla del operador y se
-  verifican los invariantes stock↔lotes↔kardex antes/después. Ver `e2e/README.md`.
+- **Suite e2e** (`e2e/`, Playwright + aserciones Mongo) verde contra un dump real:
+  cada flujo se ejercita por el endpoint/pantalla del operador y se verifican los
+  invariantes stock↔lotes↔kardex antes/después. Ver `e2e/README.md`.
+- **A2 verificado inactivo en producción** (SSH read-only, jul 2026): sin variables
+  A2 en el `.env` de prod (autosync default `false`), 0 movimientos A2/import en el
+  Kardex jamás, y 0 líneas `[Sync A2]`/`[A2 Push]` en los logs de pm2 (66h uptime).
+  El riesgo A2 de la Parte 2 es **latente, no activo**.
 
 ---
 
@@ -134,9 +161,22 @@ externos o excede el alcance del PR. Se listan para decidirlos aparte.
 ### Diseño de ventas
 - **La orden descarga inventario al CREARSE, sin importar el estado.**
   `Orders.ts` afterChange(create) descuenta siempre; un borrador/cotización ya
-  mueve stock, y **editar una orden agregando ítems no descarga los nuevos**. El
-  arreglo ERP-correcto es *reserva* de stock (reservar al ordenar, descargar al
-  despachar), no un parche. Ligado al proyecto de venta en calle/preventa.
+  mueve stock, y **editar una orden agregando ítems no descarga los nuevos** (el
+  descargo y la barrera de stock viven solo en la rama `create`). Al anular, la
+  reversión itera sobre los `products` actuales y repone TODOS, inflando inventario
+  con los ítems que nunca salieron; y reactivar una orden anulada no re-descarga
+  (queda repuesta con la orden activa = doble disponibilidad). Mitigante: los
+  subcampos `product`/`quantity`/`price` son `access.update:()=>false`, así que la
+  UI/REST no puede crecer el array (solo Local API/`overrideAccess`). El arreglo
+  ERP-correcto es *reserva* de stock (reservar al ordenar, descargar al despachar),
+  no un parche. Ligado al proyecto de venta en calle/preventa.
+
+### Transformación ad-hoc sin dedup
+- El lock `pending→processing` solo aplica cuando `/execute` recibe `orderId`. Una
+  transformación armada a mano (sin borrador guardado) usa `batchId = TR-{timestamp}`
+  y no toma lock: doble clic / retry por timeout / dos pestañas la ejecutan dos veces.
+  El guard client-side existe. Fix futuro: exigir siempre una orden (guardar borrador
+  antes de ejecutar) o un token de idempotencia por request.
 
 ### Otros
 - **Correlativo `OC-XXXX` de `bulk-po`** (`purchase-suggestion.ts:457-471`): deriva
@@ -144,6 +184,17 @@ externos o excede el alcance del PR. Se listan para decidirlos aparte.
   (`poNumber invalid`). Preexistente; conviene un contador atómico.
 - **Corrección de redondeo `InventoryMovements.ts`**: un `updateOne $set quantity`
   fuera del `$inc` puede pisar un `$inc` concurrente. Efecto marginal.
+- **Deriva de ledger de lotes bajo concurrencia (LOW).** El guard FEFO usa
+  `$gte: take` con el `take` calculado sobre el snapshot del `find`; si el lote bajó
+  entre medias, se salta entero y todo el restante cae al lote INICIAL (que puede
+  quedar negativo). El bucket del producto sigue correcto (ese guard es la barrera
+  real anti-sobreventa); es una imprecisión de qué lote absorbe el faltante, no una
+  sobreventa. Es la "válvula" documentada.
+- **Compensación best-effort (techo sin transacciones).** Si un item falla a mitad
+  y la propia compensación también falla, puede quedar stock aplicado con el lock
+  liberado; re-completar re-aplicaría. Es el límite inherente de Mongo standalone;
+  los locks atómicos lo acotan pero no lo eliminan. Un job de reconciliación (abajo)
+  es la red final.
 - **Fase 2 recomendada**: job de reconciliación periódica producto↔lotes↔kardex
   (patrón ERP estándar). Hoy `inventory-fix.ts /scan` es la semilla: detecta
-  mismatches pero no corre solo.
+  mismatches pero no corre solo. Cerraría los LOW de arriba de raíz.
