@@ -214,16 +214,30 @@ const InventoryMovements: CollectionConfig = {
           if (data.type === 'in' && lotNumber) {
             console.log(`[Kardex] Registrando entrada en LOTE: ${lotNumber} para el producto ${productId}`);
             const lotDoc = await lotsModel.findOneAndUpdate(
-              { 
-                product: productId, 
-                lotNumber: lotNumber, 
-                warehouse: warehouseField 
+              {
+                product: productId,
+                lotNumber: lotNumber,
+                warehouse: warehouseField
               },
-              { 
+              {
                 $inc: { quantity: Math.abs(moveQty) },
                 $set: { expiryDate: expiryDate ? new Date(expiryDate) : undefined, updatedAt: new Date() },
                 $setOnInsert: { createdAt: new Date() }
               },
+              { new: true, upsert: true, useFindAndModify: false }
+            );
+            data.lot = lotDoc._id.toString();
+          }
+
+          // A.1 ENTRADA SIN LOTE (ajustes de cargo, balance inicial, import): antes
+          // subían el bucket del producto pero NO creaban lote, así que al vender por
+          // FEFO el fallback empujaba el lote INICIAL a negativo → bucket≠suma de lotes.
+          // Canalizamos toda entrada sin lote al lote INICIAL para mantener el invariante.
+          // (cancellation/reversion se manejan aparte en A.2 y traen su propio lote.)
+          else if (data.type === 'in' && !['cancellation', 'reversion'].includes(data.concept)) {
+            const lotDoc = await lotsModel.findOneAndUpdate(
+              { product: productId, lotNumber: 'INICIAL', warehouse: warehouseField },
+              { $inc: { quantity: Math.abs(moveQty) }, $set: { updatedAt: new Date() }, $setOnInsert: { createdAt: new Date(), isInitial: true } },
               { new: true, upsert: true, useFindAndModify: false }
             );
             data.lot = lotDoc._id.toString();

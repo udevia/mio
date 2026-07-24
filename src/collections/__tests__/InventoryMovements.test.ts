@@ -352,6 +352,33 @@ describe('InventoryMovements — integridad (regresión auditoría inventario)',
     expect(out.lotDetails[0]).toMatchObject({ lot: 'l1', quantity: 2 });
   });
 
+  it('entrada SIN lote (cargo/balance) va al lote INICIAL — mantiene bucket==lotes', async () => {
+    for (const concept of ['increase_adjustment', 'initial_balance', 'purchase']) {
+      const { payload, lotsModel } = makePayloadWithModels({
+        productBefore: { quantity: 0, stockMain: 0, kardexSequence: 0 },
+      });
+      const data: any = { type: 'in', quantity: 40, product: 'p1', concept, warehouse: 'MAIN', notes: 'motivo' };
+      const out = await beforeChange({ data, operation: 'create', req: makeReq(payload) });
+      // El bug: la entrada sin lote subía el bucket pero no creaba lote → luego FEFO negativo.
+      expect(lotsModel.findOneAndUpdate).toHaveBeenCalledWith(
+        { product: 'p1', lotNumber: 'INICIAL', warehouse: 'MAIN' },
+        expect.objectContaining({ $inc: { quantity: 40 } }),
+        expect.anything()
+      );
+      expect(out.lot).toBe('lotX');
+    }
+  });
+
+  it('entrada CON lote no toca el lote INICIAL', async () => {
+    const { payload, lotsModel } = makePayloadWithModels({
+      productBefore: { quantity: 0, stockMain: 0, kardexSequence: 0 },
+    });
+    const data: any = { type: 'in', quantity: 5, product: 'p1', concept: 'reception', warehouse: 'RECEPTION', lotNumber: 'L-9' };
+    await beforeChange({ data, operation: 'create', req: makeReq(payload) });
+    const calls = lotsModel.findOneAndUpdate.mock.calls;
+    expect(calls.every((c: any) => c[0].lotNumber !== 'INICIAL')).toBe(true);
+  });
+
   it('conceptos de ajuste OUT (shrinkage/consumo/manual) consumen lotes vía FEFO', async () => {
     for (const concept of ['shrinkage', 'internal_consumption', 'manual_adjustment']) {
       const { payload, lotsModel } = makePayloadWithModels({
