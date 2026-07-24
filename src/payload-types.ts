@@ -384,6 +384,7 @@ export interface Banner {
 export interface Ordene {
   id: string;
   number?: string;
+  inventoryReverted?: boolean;
   total?: string;
   couponCode?: string;
   discountAmount?: number;
@@ -537,23 +538,14 @@ export interface Role {
   description?: string;
   isSuperAdmin?: boolean;
   canAccessAdminPanel?: boolean;
-  menuVisibility?: {
-    showInventory?: boolean;
-    showSales?: boolean;
-    showPurchasing?: boolean;
-    showFinance?: boolean;
-    showAI?: boolean;
-    showUtils?: boolean;
-    showAdmin?: boolean;
-  };
   permissions?: {
-    catalog?: {
+    sales?: {
       create?: boolean;
       read?: boolean;
       update?: boolean;
       delete?: boolean;
     };
-    sales?: {
+    catalog?: {
       create?: boolean;
       read?: boolean;
       update?: boolean;
@@ -583,25 +575,25 @@ export interface Role {
       update?: boolean;
       delete?: boolean;
     };
-    admin?: {
+    salesforce?: {
       create?: boolean;
       read?: boolean;
       update?: boolean;
       delete?: boolean;
     };
-    media?: {
+    crm?: {
       create?: boolean;
       read?: boolean;
       update?: boolean;
       delete?: boolean;
     };
-    reports?: {
+    config?: {
       create?: boolean;
       read?: boolean;
       update?: boolean;
       delete?: boolean;
     };
-    tools?: {
+    system?: {
       create?: boolean;
       read?: boolean;
       update?: boolean;
@@ -816,7 +808,9 @@ export interface Compra {
   supplier: string | Proveedore;
   receptionSource?: string | Reception;
   date: string;
-  status: 'draft' | 'completed';
+  status: 'draft' | 'completed' | 'cancelled';
+  inventoryProcessedAt?: string;
+  inventoryRevertedAt?: string;
   dueDate?: string;
   cxpIndexed?: boolean;
   warehouse: 'MAIN' | 'RECEPTION' | 'SHOWROOM' | 'DAMAGED';
@@ -877,6 +871,8 @@ export interface Reception {
   invoiceDate?: string;
   paymentExpiryDate?: string;
   notes?: string;
+  inventoryProcessedAt?: string;
+  inventoryRevertedAt?: string;
   items?: {
     productName?: string;
     product: string | Producto;
@@ -994,11 +990,13 @@ export interface InventoryLot {
 export interface InventoryAdjustment {
   id: string;
   type: 'increase_adjustment' | 'decrease_adjustment' | 'internal_consumption' | 'shrinkage' | 'initial_balance';
-  status: 'draft' | 'completed';
+  status: 'draft' | 'completed' | 'cancelled';
   warehouse: 'MAIN' | 'RECEPTION' | 'SHOWROOM' | 'DAMAGED';
   date: string;
   totalItems?: number;
   notes: string;
+  inventoryProcessedAt?: string;
+  inventoryRevertedAt?: string;
   items: {
     product: string | Producto;
     quantity: number;
@@ -1009,7 +1007,7 @@ export interface InventoryAdjustment {
 }
 export interface TransformationOrder {
   id: string;
-  status: 'pending' | 'completed' | 'cancelled';
+  status: 'pending' | 'processing' | 'completed' | 'cancelled';
   items: {
     unitProduct: string | Producto;
     bulkProduct: string | Producto;
@@ -1159,9 +1157,11 @@ export interface InternalTransfer {
   id: string;
   fromWarehouse: 'MAIN' | 'RECEPTION' | 'SHOWROOM' | 'DAMAGED';
   toWarehouse: 'MAIN' | 'RECEPTION' | 'SHOWROOM' | 'DAMAGED';
-  status: 'draft' | 'completed';
+  status: 'draft' | 'completed' | 'cancelled';
   date: string;
   notes?: string;
+  inventoryProcessedAt?: string;
+  inventoryRevertedAt?: string;
   items: {
     product: string | Producto;
     quantity: number;
@@ -1242,7 +1242,7 @@ export interface AuditLog {
   summary?: string;
   collectionSlug: string;
   docId?: string;
-  operation: 'create' | 'update' | 'delete';
+  operation: 'create' | 'update' | 'delete' | 'login';
   actorLabel?: string;
   actorId?: string;
   actorCollection?: string;
