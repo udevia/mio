@@ -44,6 +44,56 @@ describe('GET /api/purchases/suggestion', () => {
     await h({ query: {} }, res);
     expect(res.status).toHaveBeenCalledWith(500);
   });
+
+  it('la ventana de ventas filtra por createdAt (no updatedAt)', async () => {
+    const res = makeRes();
+    await h({ query: {} }, res);
+    const ordersCall = p.find.mock.calls.find((c: any) => c[0].collection === 'ordenes');
+    expect(ordersCall[0].where.createdAt).toBeDefined();
+    expect(ordersCall[0].where.updatedAt).toBeUndefined();
+  });
+
+  it('resta las cantidades EN TRÁNSITO (OCs abiertas) del sugerido', async () => {
+    p.find.mockImplementation(async ({ collection, where }: any) => {
+      if (collection === 'purchase-orders' && where?.status) {
+        // 4 pendientes del producto p1 en una OC enviada
+        return { docs: [{ items: [{ product: 'p1', quantity: 10, receivedQuantity: 6, pendingQuantity: 4 }] }], hasNextPage: false };
+      }
+      if (collection === 'ordenes') {
+        // demanda: 10 unidades de p1 en la ventana
+        return { docs: [{ products: [{ product: 'p1', quantity: 10 }] }], hasNextPage: false };
+      }
+      if (collection === 'productos' && where?.and) {
+        // producto sin stock: target = (10/30)*7*1.2 = 2.8 → ceil 3; con 4 en tránsito → 0
+        return { docs: [{ id: 'p1', code: 'C1', title: 'Prod 1', stockMain: 0, stockReception: 0, stockShowroom: 0, lastPurchaseCost: 1 }], hasNextPage: false };
+      }
+      return { docs: [], hasNextPage: false };
+    });
+
+    const res = makeRes();
+    await h({ query: { showAll: 'true' } }, res);
+    const arg = res.json.mock.calls[0][0];
+    const s = arg.suggestions.find((x: any) => x.id === 'p1');
+    expect(s.inTransit).toBe(4);
+    // Sin el fix el sugerido sería 3 (doble pedido); con el tránsito cubriendo, 0.
+    expect(s.suggested).toBe(0);
+  });
+
+  it('OC en tránsito sin pendingQuantity usa quantity - receivedQuantity', async () => {
+    p.find.mockImplementation(async ({ collection, where }: any) => {
+      if (collection === 'purchase-orders' && where?.status) {
+        return { docs: [{ items: [{ product: { id: 'p1' }, quantity: 5, receivedQuantity: 2 }] }], hasNextPage: false };
+      }
+      if (collection === 'productos' && where?.and) {
+        return { docs: [{ id: 'p1', code: 'C1', title: 'Prod 1', stockMain: 0 }], hasNextPage: false };
+      }
+      return { docs: [], hasNextPage: false };
+    });
+    const res = makeRes();
+    await h({ query: { showAll: 'true' } }, res);
+    const s = res.json.mock.calls[0][0].suggestions.find((x: any) => x.id === 'p1');
+    expect(s.inTransit).toBe(3);
+  });
 });
 
 describe('POST /api/purchases/bulk-po', () => {
