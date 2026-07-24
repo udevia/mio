@@ -139,3 +139,19 @@ describe('GET /rebuild-kardex', () => {
     );
   });
 });
+
+describe('inventory-fix — middleware de acceso', () => {
+  const middleware = (router as any).stack.find((l: any) => !l.route).handle;
+
+  it('403 sin usuario; next() con usuario', () => {
+    const res: any = { status: jest.fn().mockReturnThis(), json: jest.fn().mockReturnThis() };
+    const next = jest.fn();
+    middleware({ user: null }, res, next);
+    expect(res.status).toHaveBeenCalledWith(403);
+    expect(next).not.toHaveBeenCalled();
+
+    const next2 = jest.fn();
+    middleware({ user: { id: 'u1', collection: 'supervisores' } }, { status: jest.fn().mockReturnThis(), json: jest.fn() }, next2);
+    expect(next2).toHaveBeenCalled();
+  });
+});
