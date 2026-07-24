@@ -16,7 +16,9 @@
     "test": "jest",
     "test:cov": "jest --coverage",
     "check-types": "tsc --noEmit",
-    "lint": "eslint \"src/**/*.{ts,tsx}\""
+    "lint": "eslint \"src/**/*.{ts,tsx}\"",
+    "e2e": "playwright test --config e2e/playwright.config.ts",
+    "e2e:seed": "cross-env PAYLOAD_CONFIG_PATH=src/payload.config.ts ts-node e2e/seed.ts"
   },
   "dependencies": {
     "axios": "^1.6.0",
