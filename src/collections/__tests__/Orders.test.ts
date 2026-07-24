@@ -265,6 +265,64 @@ describe('Orders — access (RBAC)', () => {
 // beforeChange create — ramas restantes (idempotencia, número, vendedor, exchange,
 // guest, invoice, retención, cupones, pago)
 // ─────────────────────────────────────────────────────────────────────────────
+describe('Orders — guard anti-inflado (beforeChange update)', () => {
+  it('bloquea agregar un producto que no estaba en la orden original', async () => {
+    const { req } = setup();
+    await expect(
+      beforeChange({
+        data: { products: [{ product: ['p1'], quantity: '1' }, { product: ['p2'], quantity: '1' }] },
+        originalDoc: { products: [{ product: ['p1'], quantity: '1' }] },
+        operation: 'update',
+        req,
+      })
+    ).rejects.toThrow('No se pueden agregar productos');
+  });
+
+  it('permite editar una orden sin agregar productos nuevos', async () => {
+    const { req } = setup();
+    const data = { products: [{ product: ['p1'], quantity: '1' }], notes: 'x' };
+    await expect(
+      beforeChange({ data, originalDoc: { products: [{ product: ['p1'], quantity: '1' }] }, operation: 'update', req })
+    ).resolves.toBe(data);
+  });
+
+  it('bloquea reactivar una orden anulada (inventario ya repuesto)', async () => {
+    const { req } = setup({
+      findByID: async ({ collection }: any) => (collection === 'status-orders' ? { name: 'Facturado' } : null),
+    });
+    await expect(
+      beforeChange({
+        data: { status: 's-activo' },
+        originalDoc: { inventoryReverted: true, status: 's-anulado', products: [] },
+        operation: 'update',
+        req,
+      })
+    ).rejects.toThrow('No se puede reactivar una orden anulada');
+  });
+
+  it('si falla la consulta del status al reactivar, bloquea igual (status desconocido)', async () => {
+    const { req } = setup({ findByID: async () => { throw new Error('status caído'); } });
+    await expect(
+      beforeChange({
+        data: { status: 's-activo' },
+        originalDoc: { inventoryReverted: true, status: 's-anulado', products: [] },
+        operation: 'update',
+        req,
+      })
+    ).rejects.toThrow('No se puede reactivar una orden anulada');
+  });
+
+  it('permite mantener anulada una orden ya revertida (mismo tipo cancelación)', async () => {
+    const { req } = setup({
+      findByID: async ({ collection }: any) => (collection === 'status-orders' ? { name: 'Cancelado' } : null),
+    });
+    const data = { status: 's-otro-anulado' };
+    await expect(
+      beforeChange({ data, originalDoc: { inventoryReverted: true, status: 's-anulado', products: [] }, operation: 'update', req })
+    ).resolves.toBe(data);
+  });
+});
+
 describe('Orders — beforeChange create ramas extra', () => {
   it('idempotencia: bloquea por DNI de invoice coincidente', async () => {
     const { req } = setup({

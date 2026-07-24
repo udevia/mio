@@ -29,6 +29,7 @@ beforeEach(() => {
   p.update.mockReset().mockResolvedValue({ id: 'upd' });
   p.collections = {
     'inventory-movements': { Model: { updateOne: jest.fn().mockResolvedValue({}) } },
+    'inventory-lots': { Model: { aggregate: jest.fn().mockResolvedValue([]) } },
   };
 });
 
@@ -61,6 +62,21 @@ describe('GET /scan', () => {
     const arg = res.json.mock.calls[0][0];
     expect(arg.count).toBe(1);
     expect(arg.inconsistencies[0].type).toBe('WAREHOUSE_MISMATCH');
+  });
+
+  it('detecta LOT_MISMATCH cuando bucket==kardex pero los lotes no cuadran', async () => {
+    // maestro y kardex coinciden (in 10 MAIN, bucket 10), pero los lotes suman -3
+    p.find
+      .mockResolvedValueOnce({ docs: [{ id: 'p1', title: 'A', sku: 'S', stockMain: 10, quantity: 10 }] })
+      .mockResolvedValueOnce({ docs: [{ type: 'in', quantity: 10, warehouse: 'MAIN' }] });
+    p.collections['inventory-lots'].Model.aggregate.mockResolvedValue([{ _id: 'MAIN', qty: -3 }]);
+    const res = makeRes();
+    await h({}, res);
+    const arg = res.json.mock.calls[0][0];
+    expect(arg.count).toBe(1);
+    expect(arg.inconsistencies[0].type).toBe('LOT_MISMATCH');
+    expect(arg.inconsistencies[0].hasNegativeLot).toBe(true);
+    expect(arg.inconsistencies[0].details).toMatch(/Sala lotes/);
   });
 });
 
