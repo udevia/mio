@@ -95,6 +95,40 @@ export function assertBucketEqualsLots(snap: ProductSnapshot, warehouse: 'MAIN' 
   }
 }
 
+// Reconciliación ERP: reconstruye los buckets esperados sumando TODOS los
+// movimientos del Kardex (quantity va con signo) y los compara con los buckets
+// reales del producto. Es la prueba de que el ledger y el stock no divergieron.
+export async function reconcileFromKardex(productId: any, label: string): Promise<Record<string, number>> {
+  const d = await db();
+  const _id = oid(productId);
+  const productRef = { $in: [_id, String(productId)] };
+  const movs = await d.collection('inventory-movements').find({ product: productRef }).toArray();
+
+  const expected: Record<string, number> = { MAIN: 0, RECEPTION: 0, SHOWROOM: 0, DAMAGED: 0 };
+  for (const m of movs as any[]) {
+    const wh = m.warehouse || 'MAIN';
+    expected[wh] = round4((expected[wh] || 0) + (Number(m.quantity) || 0)); // quantity ya viene con signo
+  }
+  const expectedTotal = round4(Object.values(expected).reduce((a, b) => a + b, 0));
+
+  const prod: any = await d.collection('productos').findOne({ _id });
+  const buckets = {
+    MAIN: round4(Number(prod.stockMain) || 0),
+    RECEPTION: round4(Number(prod.stockReception) || 0),
+    SHOWROOM: round4(Number(prod.stockShowroom) || 0),
+    DAMAGED: round4(Number(prod.stockDamaged) || 0),
+  };
+  for (const wh of Object.keys(expected)) {
+    if (expected[wh] !== (buckets as any)[wh]) {
+      throw new Error(`[RECONCILIACIÓN ROTA] ${label}: bucket ${wh} real=${(buckets as any)[wh]} != suma Kardex=${expected[wh]}`);
+    }
+  }
+  if (round4(Number(prod.quantity) || 0) !== expectedTotal) {
+    throw new Error(`[RECONCILIACIÓN ROTA] ${label}: quantity real=${prod.quantity} != suma Kardex total=${expectedTotal}`);
+  }
+  return expected;
+}
+
 export function diffSnapshots(before: ProductSnapshot, after: ProductSnapshot): string {
   return [
     `quantity: ${before.quantity} -> ${after.quantity}`,

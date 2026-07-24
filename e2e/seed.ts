@@ -105,6 +105,12 @@ async function main() {
     { _id: { $in: oids } },
     { $set: { stockMain: 0, stockReception: 0, stockShowroom: 0, stockDamaged: 0, quantity: 0, kardexSequence: 0, inventoryReverted: false } }
   );
+  // Resetear el precio maestro a valores conocidos: una facturación de compra puede
+  // haberlo movido en una corrida previa, y los specs venden a precio fijo (la barrera
+  // de venta exige que el carrito coincida con el precio actual del producto).
+  await M('productos').updateOne({ _id: simple.id }, { $set: { price: 10, lastPurchaseCost: 5 } });
+  await M('productos').updateOne({ _id: bulto.id }, { $set: { price: 100, lastPurchaseCost: 60 } });
+  await M('productos').updateOne({ _id: unit.id }, { $set: { price: 10, lastPurchaseCost: 5 } });
 
   console.log('[seed] Listo. Productos e2e:', ids.join(', '));
   process.exit(0);
