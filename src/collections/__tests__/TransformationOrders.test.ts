@@ -47,3 +47,23 @@ describe('TransformationOrders — beforeChange (guards H-01 / H-02)', () => {
     expect(beforeChange({ data: { status: 'cancelled' }, originalDoc: { status: 'pending' }, operation: 'update', req }).status).toBe('cancelled');
   });
 });
+
+describe('TransformationOrders — H-03 (lock processing)', () => {
+  const beforeChange = (TransformationOrders as any).hooks.beforeChange[0];
+
+  it('bloquea poner o quitar "processing" a mano (REST/UI)', () => {
+    const req = makeReq(makeMockPayload(), { payloadAPI: 'rest' });
+    expect(() =>
+      beforeChange({ data: { status: 'processing' }, originalDoc: { status: 'pending' }, operation: 'update', req })
+    ).toThrow('H-03');
+    expect(() =>
+      beforeChange({ data: { status: 'pending' }, originalDoc: { status: 'processing' }, operation: 'update', req })
+    ).toThrow('H-03');
+  });
+
+  it('permite transiciones de processing vía Local API (el propio /execute)', () => {
+    const req = makeReq(makeMockPayload(), { payloadAPI: 'local' });
+    const out = beforeChange({ data: { status: 'completed' }, originalDoc: { status: 'processing' }, operation: 'update', req });
+    expect(out.status).toBe('completed');
+  });
+});
