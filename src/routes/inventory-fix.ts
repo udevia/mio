@@ -4,6 +4,16 @@ import { logAudit } from '../hooks/audit';
 
 const router = express.Router();
 
+// Defensa en profundidad: el server monta este router con requirePermission
+// ("inventory","update"), pero si alguien lo montara sin ese gate, ningún
+// anónimo debe poder reescribir el ledger.
+router.use((req: any, res: Response, next: any) => {
+  if (!(req as any).user) {
+    return res.status(403).json({ error: 'Acceso denegado.' });
+  }
+  return next();
+});
+
 const round4 = (val: any) => {
   const num = Number(val);
   return isNaN(num) ? val : Math.round(num * 10000) / 10000;
@@ -374,6 +384,16 @@ router.get('/rebuild-kardex', async (req: Request, res: Response) => {
         summary.errors.push(`${prod.id}: ${err.message}`);
       }
     }
+
+    // Auditoría: reconstrucción global del ledger con Mongo crudo (bypass de hooks).
+    // Era el único endpoint mutador sin rastro.
+    logAudit({
+      collectionSlug: 'productos',
+      operation: 'update',
+      req,
+      changes: { rebuildKardex: { after: `${summary.fixed}/${summary.totalProducts} productos reconstruidos, ${summary.errors.length} errores` } },
+      sourceOverride: 'raw_mongo',
+    });
 
     return res.json({ success: true, summary });
   } catch (error: any) {
