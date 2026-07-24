@@ -160,7 +160,9 @@ router.get('/api/purchases/suggestion', async (req, res) => {
         collection: 'ordenes',
         where: {
           status: { equals: FACTURADO_ID },
-          updatedAt: { greater_than: dateThreshold.toISOString() }
+          // createdAt (fecha real de la venta), no updatedAt: una orden vieja editada
+          // hoy entraba a la ventana reciente e inflaba la demanda del periodo.
+          createdAt: { greater_than: dateThreshold.toISOString() }
         },
         limit: 500, // Procesamos de 500 en 500 para evitar OOM
         page: orderPage,
@@ -267,6 +269,40 @@ router.get('/api/purchases/suggestion', async (req, res) => {
       }
     });
 
+    // 4.5 Cantidades EN TRÁNSITO: pendientes de recibir en OCs abiertas.
+    // Sin esto, generar una OC desde esta misma vista y recargar volvía a sugerir
+    // la misma compra (doble pedido).
+    const inTransitMap: Record<string, number> = {};
+    let poPage = 1;
+    let hasMorePOs = true;
+    while (hasMorePOs) {
+      const poBatch = await payload.find({
+        collection: 'purchase-orders',
+        where: {
+          status: { in: ['draft', 'sent', 'partial'] }
+        },
+        limit: 500,
+        page: poPage,
+        sort: 'id',
+        depth: 0,
+      });
+      poBatch.docs.forEach((po: any) => {
+        (po.items || []).forEach((item: any) => {
+          const productRef = Array.isArray(item.product) ? item.product[0] : item.product;
+          const prodId = (typeof productRef === 'object' && productRef !== null) ? productRef.id : productRef;
+          // pendingQuantity si existe; si no, lo pedido menos lo ya recibido
+          const pending = item.pendingQuantity !== undefined && item.pendingQuantity !== null
+            ? Number(item.pendingQuantity) || 0
+            : Math.max(0, (Number(item.quantity) || 0) - (Number(item.receivedQuantity) || 0));
+          if (prodId && pending > 0) {
+            inTransitMap[prodId] = (inTransitMap[prodId] || 0) + pending;
+          }
+        });
+      });
+      hasMorePOs = poBatch.hasNextPage;
+      poPage++;
+    }
+
     // 5. Obtener los productos del inventario y calcular sugerencias en lotes
     const supplierFilter = req.query.supplier ? { supplier: { equals: req.query.supplier } } : {};
     const categoryFilter = req.query.category ? { categories: { equals: req.query.category } } : {};
@@ -328,8 +364,10 @@ router.get('/api/purchases/suggestion', async (req, res) => {
 
         const targetStock = (combinedVelocity * leadTime) * safetyFactor;
         const currentAvailability = (prod.stockMain || 0) + (prod.stockReception || 0) + (prod.stockShowroom || 0);
-        
-        let suggestionQty = targetStock - currentAvailability;
+        const inTransit = inTransitMap[prod.id] || 0;
+
+        // Lo que ya viene en camino cuenta como cobertura: no volver a sugerirlo.
+        let suggestionQty = targetStock - currentAvailability - inTransit;
         if (suggestionQty < 0) suggestionQty = 0;
 
         const finalSuggestion = Math.ceil(suggestionQty);
@@ -358,6 +396,7 @@ router.get('/api/purchases/suggestion', async (req, res) => {
             stockReception: prod.stockReception || 0,
             stockShowroom: prod.stockShowroom || 0,
             totalStock: currentAvailability,
+            inTransit,
             recentVelocity: round2(recentVelocity),
             historicalVelocity: round2(histVelocity),
             combinedVelocity: round2(combinedVelocity),
