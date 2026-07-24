@@ -1145,12 +1145,16 @@ const beforeDeleteHook: CollectionBeforeDeleteHook = async ({
 
     // Cinturón legacy: órdenes anuladas ANTES de que existiera el flag ya tienen su
     // movimiento de reposición en el Kardex; detectarlo evita la doble entrada.
+    // Acotado a movimientos posteriores a la creación de ESTA orden: los números de
+    // orden se reutilizan tras una eliminación, y sin la cota de fecha una reposición
+    // vieja de otro documento con el mismo número daría un falso positivo.
     const movementsModel = (req.payload as any).collections['inventory-movements'].Model;
     const ref = order.number || id;
     const previousReversal = await movementsModel.findOne({
       type: 'in',
       concept: 'cancellation',
       referenceDocument: { $in: [`Anulación Orden: ${ref}`, `Eliminación Orden: ${ref}`] },
+      ...(order.createdAt ? { createdAt: { $gte: new Date(order.createdAt) } } : {}),
     });
     if (previousReversal) {
       console.warn(`[Orders] Orden ${ref}: ya existe una reposición en Kardex (legacy). Se elimina sin duplicar.`);
