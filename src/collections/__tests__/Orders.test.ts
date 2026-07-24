@@ -1372,19 +1372,22 @@ describe('Orders — beforeDelete', () => {
     expect(payload.create).not.toHaveBeenCalled();
   });
 
-  it('cinturón legacy: si ya existe reposición en Kardex no vuelve a reponer', async () => {
+  it('cinturón legacy: si ya existe reposición en Kardex (posterior a la orden) no vuelve a reponer', async () => {
+    const createdAt = '2026-01-01T00:00:00.000Z';
     const { req, payload, movementsModel } = setup({
       previousReversal: { id: 'mv-old' },
       findByID: async ({ collection }: any) =>
         collection === 'ordenes'
-          ? { number: 'ORD-7', products: [{ product: 'p1', quantity: '2' }] }
+          ? { number: 'ORD-7', createdAt, products: [{ product: 'p1', quantity: '2' }] }
           : { isCombo: false },
     });
     await beforeDelete({ id: 'o7', req });
+    // Acotado por fecha: los números de orden se reutilizan tras eliminaciones
     expect(movementsModel.findOne).toHaveBeenCalledWith({
       type: 'in',
       concept: 'cancellation',
       referenceDocument: { $in: ['Anulación Orden: ORD-7', 'Eliminación Orden: ORD-7'] },
+      createdAt: { $gte: new Date(createdAt) },
     });
     expect(payload.create).not.toHaveBeenCalled();
   });
