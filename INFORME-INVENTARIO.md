@@ -133,8 +133,22 @@ sim). El Kardex reconciliaba (por eso `quantity==buckets` no lo detectaba); romp
 simétrico al fallback de salida. Con esto `bucket == suma de lotes` se sostiene
 siempre, incluso para stock de ajustes/import.
 
+### 10. Red de seguridad (controles para subir la estabilidad de ~88 a ~93)
+- **Reconciliación**: `/scan` detecta ahora también `LOT_MISMATCH` (bucket vs suma de
+  lotes). Servicio `reconcileAll` reutilizable + **cron nocturno** env-gated
+  (`RECON_ENABLED`) que alerta `[INVENTORY_DRIFT]` y audita descuadres, y una
+  **pantalla admin** (`/reconciliation`) que muestra maestro vs kardex vs lotes por
+  producto y corrige desde el Kardex. Es la red que caza cualquier deriva futura.
+- **Guard anti-inflado en órdenes**: bloquea agregar ítems a una orden ya creada y
+  reactivar una orden anulada (los vectores de inflado vía Local API).
+- **Observabilidad**: marca `[INVENTORY_DRIFT]` cuando el fallback FEFO puede dejar el
+  lote INICIAL negativo.
+- **Test de concurrencia** (`e2e/08-concurrencia`): descargos simultáneos con demanda
+  > stock; el guard `$gte` deja pasar solo lo que cabe, nunca sobreventa, ledger
+  reconcilia. Evidencia del guard bajo paralelismo real.
+
 ### Verificación
-- **958 tests unitarios** (jest) verdes, gate de cobertura 100% stmts/lines/funcs.
+- **973 tests unitarios** (jest) verdes, gate de cobertura 100% stmts/lines/funcs.
   Cada bug tiene un test de regresión que falla contra el código anterior.
 - **Suite e2e** (`e2e/`, Playwright + aserciones Mongo, 13 specs) verde 2× contra un
   dump real: cada flujo se ejercita por el endpoint/pantalla del operador y se
@@ -199,9 +213,15 @@ externos o excede el alcance del PR. Se listan para decidirlos aparte.
   antes de ejecutar) o un token de idempotencia por request.
 
 ### Otros
-- **Correlativo `OC-XXXX` de `bulk-po`** (`purchase-suggestion.ts:457-471`): deriva
-  el número del último PO por regex; puede colisionar con POs existentes
-  (`poNumber invalid`). Preexistente; conviene un contador atómico.
+- **Colisión de numeración de órdenes bajo concurrencia** (`Orders.ts:131-151`): el
+  `number` (`ORD-XXXXX`, `unique`) se genera "buscar última + 1". Con dos o más
+  checkouts simultáneos, todos calculan el mismo número y solo uno gana el índice
+  único; los demás fallan con 500 (clave duplicada). Detectado por el test de
+  concurrencia. **El inventario queda consistente igual** (no es un descuadre de
+  stock), pero el cliente ve un error. Es robustez de creación de orden, no de
+  inventario; el fix es un contador atómico (`findOneAndUpdate $inc` sobre un doc
+  de secuencia) o reintento. Mismo patrón que el correlativo `OC-XXXX` de `bulk-po`
+  (`purchase-suggestion.ts`), que también puede colisionar.
 - **Corrección de redondeo `InventoryMovements.ts`**: un `updateOne $set quantity`
   fuera del `$inc` puede pisar un `$inc` concurrente. Efecto marginal.
 - **Deriva de ledger de lotes bajo concurrencia (LOW).** El guard FEFO usa
