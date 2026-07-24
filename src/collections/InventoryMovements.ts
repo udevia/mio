@@ -365,7 +365,10 @@ const InventoryMovements: CollectionConfig = {
               // desincronización lotes↔bucket para que la venta nunca se bloquee cuando
               // el bucket del producto sí tiene stock (el negativo queda visible en INICIAL).
               if (remaining > 0) {
-                console.warn(`[Kardex] FEFO: Stock insuficiente en lotes para ${productId}. Restante: ${remaining}. Usando lote FALLBACK.`);
+                // ALERTA de deriva: el bucket tenía stock pero los lotes no lo cubrían.
+                // El prefijo [INVENTORY_DRIFT] permite alertar/grep en logs y el job de
+                // reconciliación nocturna lo detecta como LOT_MISMATCH. No bloquea la venta.
+                console.warn(`[INVENTORY_DRIFT] FEFO fallback: lotes insuficientes para producto ${productId} en ${warehouseField}. Faltante ${remaining} absorbido por lote INICIAL (posible negativo). Revisar reconciliación.`);
                 // Intentar buscar CUALQUIER lote existente para este producto en este almacén antes de crear uno nuevo
                 let fallbackLot = await lotsModel.findOne({ product: productId, warehouse: warehouseField }).sort({ createdAt: 1 });
                 

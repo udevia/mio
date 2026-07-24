@@ -12,6 +12,7 @@ import cleanupNullMediaRouter from "./routes/cleanup-null-media";
 import bulkUploadMediaRouter from "./routes/bulk-upload-media";
 import cleanupOrphanedMediaRouter from "./routes/cleanup-orphaned-media";
 import syncA2ProductsRouter, { startAutoSync } from "./routes/sync-a2-products";
+import { startReconciliationJob } from "./services/inventory-reconciliation";
 import a2PushProductsRouter from "./routes/a2-push-products";
 import couponsRouter from "./routes/coupons";
 import reportsRouter from "./routes/reports";
@@ -2209,6 +2210,9 @@ payload.init({
 
     // Iniciar sincronización automática con A2 Softway
     startAutoSync();
+
+    // Job nocturno de reconciliación de inventario (env-gated: RECON_ENABLED)
+    startReconciliationJob(payload);
   },
 });
 

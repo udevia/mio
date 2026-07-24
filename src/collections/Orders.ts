@@ -42,7 +42,44 @@ const beforeChangeHook: CollectionBeforeChangeHook = async ({
   data,
   operation,
   req,
+  originalDoc,
 }) => {
+  // GUARD ANTI-INFLADO (update): el descargo de inventario vive solo en la rama
+  // create; editar una orden para agregar productos no los descarga, y reactivar
+  // una orden ya anulada (inventario repuesto) no vuelve a descargar → inventario
+  // inflado. Bloqueamos ambos vectores (explotables vía Local API/overrideAccess).
+  if (operation === "update" && originalDoc) {
+    // 1. No permitir agregar productos que no estaban en la orden original.
+    if (Array.isArray(data.products) && Array.isArray(originalDoc.products)) {
+      const origIds = new Set(
+        originalDoc.products.map((it: any) => {
+          const r = Array.isArray(it.product) ? it.product[0] : it.product;
+          return String(typeof r === 'object' ? r?.id || r?._id : r);
+        })
+      );
+      for (const it of data.products) {
+        const r = Array.isArray(it.product) ? it.product[0] : it.product;
+        const pid = String(typeof r === 'object' ? r?.id || r?._id : r);
+        if (pid && pid !== 'undefined' && !origIds.has(pid)) {
+          throw new Error('No se pueden agregar productos a una orden ya creada (el inventario no se descargaría). Cree una orden nueva.');
+        }
+      }
+    }
+    // 2. No reactivar una orden cuyo inventario ya fue repuesto por anulación.
+    if (originalDoc.inventoryReverted === true && data.status && originalDoc.status) {
+      const curId = typeof data.status === 'object' ? data.status.id : data.status;
+      const prevId = typeof originalDoc.status === 'object' ? originalDoc.status.id : originalDoc.status;
+      if (curId !== prevId) {
+        const statusDoc = await req.payload.findByID({ collection: 'status-orders', id: curId }).catch(() => null);
+        const name = statusDoc?.name?.toLowerCase() || '';
+        const isCancellation = name.includes('anulad') || name.includes('cancelad');
+        if (!isCancellation) {
+          throw new Error('No se puede reactivar una orden anulada: su inventario ya fue repuesto y no se volvería a descargar. Cree una orden nueva.');
+        }
+      }
+    }
+  }
+
   if (operation === "create") {
     // 0. VALIDACIÓN DE IDEMPOTENCIA (Fase 65) - Prevenir duplicados por ráfaga
     try {

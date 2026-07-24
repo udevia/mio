@@ -65,6 +65,7 @@ router.get('/scan', async (req: Request, res: Response) => {
     });
 
     const inconsistencies: any[] = [];
+    const lotsModel = (payload as any).collections['inventory-lots'].Model;
 
     for (const product of productsResult.docs as any[]) {
       const productId = product.id;
@@ -121,13 +122,32 @@ router.get('/scan', async (req: Request, res: Response) => {
       if (runDamaged !== round4(product.stockDamaged || 0)) diffs.push(`Dañ: ${product.stockDamaged} != ${runDamaged}`);
       if (runGlobal !== round4(product.quantity || 0)) diffs.push(`Global: ${product.quantity} != ${runGlobal}`);
 
-      if (diffs.length > 0 || hasFracture) {
+      // Reconciliar bucket del producto vs suma de lotes por almacén.
+      // Un descuadre aquí (aunque bucket==kardex) significa que el ledger de lotes
+      // se desincronizó del maestro (p.ej. lotes negativos, entradas sin lote legacy).
+      const lotAgg = await lotsModel.aggregate([
+        { $match: { product: productId } },
+        { $group: { _id: '$warehouse', qty: { $sum: '$quantity' } } },
+      ]);
+      const lotByWh: Record<string, number> = { MAIN: 0, RECEPTION: 0, SHOWROOM: 0, DAMAGED: 0 };
+      for (const g of lotAgg) lotByWh[g._id || 'MAIN'] = round4(g.qty || 0);
+      const lotDiffs: string[] = [];
+      if (lotByWh.MAIN !== round4(product.stockMain || 0)) lotDiffs.push(`Sala lotes: ${product.stockMain} != ${lotByWh.MAIN}`);
+      if (lotByWh.RECEPTION !== round4(product.stockReception || 0)) lotDiffs.push(`Rec lotes: ${product.stockReception} != ${lotByWh.RECEPTION}`);
+      if (lotByWh.SHOWROOM !== round4(product.stockShowroom || 0)) lotDiffs.push(`Show lotes: ${product.stockShowroom} != ${lotByWh.SHOWROOM}`);
+      if (lotByWh.DAMAGED !== round4(product.stockDamaged || 0)) lotDiffs.push(`Dañ lotes: ${product.stockDamaged} != ${lotByWh.DAMAGED}`);
+      const hasNegativeLot = lotAgg.some((g: any) => Number(g.qty) < 0);
+
+      if (diffs.length > 0 || lotDiffs.length > 0 || hasFracture) {
+        const allDiffs = [...diffs, ...lotDiffs];
+        // Prioridad de tipo: fractura de secuencia > descuadre kardex > descuadre lotes.
+        const type = hasFracture ? 'FRACTURA' : (diffs.length > 0 ? 'WAREHOUSE_MISMATCH' : 'LOT_MISMATCH');
         inconsistencies.push({
           id: productId,
           title: product.title,
           sku: product.sku,
-          type: hasFracture ? 'FRACTURA' : 'WAREHOUSE_MISMATCH',
-          details: diffs.join(' | '),
+          type,
+          details: allDiffs.join(' | '),
           masterData: {
             main: product.stockMain,
             rec: product.stockReception,
@@ -142,6 +162,8 @@ router.get('/scan', async (req: Request, res: Response) => {
             dam: runDamaged,
             total: runGlobal
           },
+          lotData: lotByWh,
+          hasNegativeLot,
           fractureDetails: hasFracture ? fractureDetails : null,
         });
       }

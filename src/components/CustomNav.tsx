@@ -41,6 +41,7 @@ const DOMAINS: Domain[] = [
     { label: "Transformaciones", to: C("transformation-orders") },
     { label: "Regularizar lotes", to: V("/lot-regularizer") },
     { label: "Vencimiento de lotes", to: V("/expiry-report") },
+    { label: "Reconciliación de inventario", to: V("/reconciliation") },
     { label: "Despacho (Picking)", to: V("/warehouse-picking") },
   ]},
   { key: "purchasing", label: "Compras", icon: "🛒", items: [

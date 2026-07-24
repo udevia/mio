@@ -67,6 +67,7 @@ import CxPReportView from './components/CxPReportView';
 import PickingView from './components/PickingView';
 import LotRegularizer from './components/LotRegularizer';
 import ExpiryReportView from './components/ExpiryReportView';
+import ReconciliationView from './components/ReconciliationView';
 import { DefaultTemplate } from 'payload/components/templates';
 
 const corsOrigins: string[] = (ALLOWED_ORIGINS && Array.isArray(ALLOWED_ORIGINS) && ALLOWED_ORIGINS.length > 0) 
@@ -111,6 +112,7 @@ export default buildConfig({
         { path: '/warehouse-picking', Component: withTemplate(PickingView) },
         { path: '/lot-regularizer', Component: withTemplate(LotRegularizer) },
         { path: '/expiry-report', Component: withTemplate(ExpiryReportView) },
+        { path: '/reconciliation', Component: withTemplate(ReconciliationView) },
         { path: '/server-logs', Component: ServerLogsDashboard },
         { path: '/create-user', Component: CreateUserView },
         { path: '/change-password', Component: ChangeMyPasswordView },
