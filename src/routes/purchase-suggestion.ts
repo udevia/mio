@@ -155,6 +155,11 @@ router.get('/api/purchases/suggestion', async (req, res) => {
     let orderPage = 1;
     let hasMoreOrders = true;
 
+    // Cota inferior de la ventana moderna: la más TARDÍA entre dateThreshold y
+    // ERP_START_DATE. Sin la cota de ERP_START_DATE, órdenes migradas/backfilled con
+    // createdAt anterior al arranque del ERP se contarían en moderno Y en el histórico
+    // legacy (que cubre hasta 2026-03-22) → doble conteo.
+    const modernWindowStart = dateThreshold > ERP_START_DATE ? dateThreshold : ERP_START_DATE;
     while (hasMoreOrders) {
       const ordersBatch = await payload.find({
         collection: 'ordenes',
@@ -162,7 +167,7 @@ router.get('/api/purchases/suggestion', async (req, res) => {
           status: { equals: FACTURADO_ID },
           // createdAt (fecha real de la venta), no updatedAt: una orden vieja editada
           // hoy entraba a la ventana reciente e inflaba la demanda del periodo.
-          createdAt: { greater_than: dateThreshold.toISOString() }
+          createdAt: { greater_than_equal: modernWindowStart.toISOString() }
         },
         limit: 500, // Procesamos de 500 en 500 para evitar OOM
         page: orderPage,
@@ -294,7 +299,25 @@ router.get('/api/purchases/suggestion', async (req, res) => {
           const pending = item.pendingQuantity !== undefined && item.pendingQuantity !== null
             ? Number(item.pendingQuantity) || 0
             : Math.max(0, (Number(item.quantity) || 0) - (Number(item.receivedQuantity) || 0));
-          if (prodId && pending > 0) {
+          if (!prodId || pending <= 0) return;
+
+          // Distribuir igual que la demanda: si la OC pide un combo o una unidad detal,
+          // el tránsito debe acreditarse al MISMO producto/espacio que el sugerido
+          // (el bulto padre, dividido por capacity). Si no, el inTransit queda huérfano.
+          if (comboMapById[prodId]) {
+            comboMapById[prodId].forEach((comp) => {
+              const compQty = pending * comp.qty;
+              if (unitToBulkMapById[comp.id]) {
+                const mapping = unitToBulkMapById[comp.id];
+                inTransitMap[mapping.parentId] = (inTransitMap[mapping.parentId] || 0) + (compQty / mapping.capacity);
+              } else {
+                inTransitMap[comp.id] = (inTransitMap[comp.id] || 0) + compQty;
+              }
+            });
+          } else if (unitToBulkMapById[prodId]) {
+            const mapping = unitToBulkMapById[prodId];
+            inTransitMap[mapping.parentId] = (inTransitMap[mapping.parentId] || 0) + (pending / mapping.capacity);
+          } else {
             inTransitMap[prodId] = (inTransitMap[prodId] || 0) + pending;
           }
         });

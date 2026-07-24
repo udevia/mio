@@ -433,6 +433,40 @@ router.get('/manual-search', async (req: any, res) => {
   }
 });
 
+// POST /api/inventory-transformation/order/:id/reset
+// Recupera una orden atascada en 'processing' (p.ej. si el proceso murió entre el
+// lock y el fin de /execute). Verifica que NO se hayan aplicado movimientos de esta
+// orden antes de devolverla a 'pending'; si los hubo, se niega (habría que anularla,
+// no reintentarla). El update va por Local API → pasa el guard H-03.
+router.post('/order/:id/reset', async (req: any, res) => {
+  try {
+    const user = req.user;
+    if (!user || (user.collection !== 'admins' && user.collection !== 'supervisores')) {
+      return res.status(403).json({ error: 'Acceso denegado.' });
+    }
+    const { id } = req.params;
+
+    const order = await payload.findByID({ collection: 'transformation-orders', id, depth: 0 }).catch(() => null);
+    if (!order) return res.status(404).json({ error: 'Orden no encontrada.' });
+    if (order.status !== 'processing') {
+      return res.status(400).json({ error: `Solo se puede recuperar una orden en 'processing' (estado actual: ${order.status}).` });
+    }
+
+    // ¿Se aplicó algo? Si hay movimientos con este referenceDocument, no es seguro reintentar.
+    const movModel = (payload as any).collections['inventory-movements'].Model;
+    const applied = await movModel.findOne({ referenceDocument: String(id) });
+    if (applied) {
+      return res.status(409).json({ error: 'La orden tiene movimientos aplicados; no se puede reintentar. Revise el Kardex y anúlela/regularícela manualmente.' });
+    }
+
+    await payload.update({ collection: 'transformation-orders', id, data: { status: 'pending' } });
+    res.json({ success: true, message: 'Orden devuelta a Pendiente. Puede reintentar la transformación.' });
+  } catch (error) {
+    console.error('Error al recuperar orden de transformación:', error);
+    res.status(500).json({ error: 'Error al recuperar la orden.' });
+  }
+});
+
 // DELETE /api/inventory-transformation/order/:id
 // Elimina un borrador de transformación
 router.delete('/order/:id', async (req: any, res) => {

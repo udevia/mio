@@ -8,6 +8,7 @@ import {
   inventoryIntegrityFields,
   claimInventoryReversal,
   releaseInventoryReversal,
+  restoreStatusRaw,
   assertDocumentLifecycle,
   assertDeletableInventoryDoc,
   relId,
@@ -102,6 +103,29 @@ const Purchases: CollectionConfig = {
           serializeItem: (i: any) => `${relId(i.product)}-${i.quantity}`,
           frozenFields: ['warehouse'],
         });
+
+        // GUARD DE ANULACIÓN: al pasar completed→cancelled, validar que el almacén
+        // destino aún tenga la mercancía ANTES de commitear. Si ya se vendió/movió,
+        // el reverso fallaría a mitad; bloquear aquí da error limpio sin tocar stock.
+        if (originalDoc?.status === 'completed' && data.status === 'cancelled' && Array.isArray(originalDoc.items)) {
+          const productModel = (req.payload as any).collections['productos'].Model;
+          const targetField: Record<string, string> = { MAIN: 'stockMain', RECEPTION: 'stockReception', SHOWROOM: 'stockShowroom', DAMAGED: 'stockDamaged' };
+          const field = targetField[originalDoc.warehouse || 'MAIN'] || 'stockMain';
+          const needByProduct: Record<string, number> = {};
+          for (const item of originalDoc.items) {
+            const qty = Number(item.quantity) || 0;
+            if (qty <= 0) continue;
+            const pid = relId(item.product);
+            if (pid) needByProduct[pid] = (needByProduct[pid] || 0) + qty;
+          }
+          for (const [pid, need] of Object.entries(needByProduct)) {
+            const prod = await productModel.findById(pid);
+            const available = Number(prod?.[field]) || 0;
+            if (available < need) {
+              throw new Error(`No se puede anular la compra: el producto "${prod?.title || pid}" ya no tiene ${need} unidades en ${originalDoc.warehouse || 'MAIN'} (disponible ${available}). Probablemente ya se vendió; regularice el inventario antes de anular.`);
+            }
+          }
+        }
 
         // F3-01: Idempotencia - No permitir doble importación
         if (data.receptionSource) {
@@ -510,9 +534,31 @@ const Purchases: CollectionConfig = {
                 }
               });
             }
-            console.warn(`[Purchases] Compra ${doc.invoiceNumber || doc.id} anulada. Revise manualmente la CxP asociada (posibles pagos aplicados).`);
+            // CxP asociada: si no tiene pagos aplicados, anularla (sale del pasivo);
+            // si los tiene, no se puede autorreversar → se deja abierta y se avisa.
+            try {
+              const cxpRes = await req.payload.find({ collection: 'cxp', where: { purchase: { equals: doc.id } }, limit: 1, overrideAccess: true });
+              const cxpDoc = cxpRes.docs[0];
+              if (cxpDoc && cxpDoc.status !== 'cancelled') {
+                const totalAmount = Number(cxpDoc.totalAmount) || 0;
+                const pending = Number(cxpDoc.pendingBalance) || 0;
+                const sinPagos = pending >= totalAmount; // nada abonado aún
+                if (sinPagos) {
+                  await req.payload.update({
+                    collection: 'cxp', id: cxpDoc.id, overrideAccess: true,
+                    data: { status: 'cancelled', pendingBalance: 0 },
+                  });
+                  console.log(`[Purchases] CxP ${cxpDoc.id} anulada junto con la compra ${doc.invoiceNumber || doc.id}.`);
+                } else {
+                  console.warn(`[Purchases] CxP ${cxpDoc.id} de la compra ${doc.invoiceNumber || doc.id} tiene pagos aplicados; NO se anuló automáticamente. Requiere revisión contable (nota de crédito / devolución).`);
+                }
+              }
+            } catch (cxpErr) {
+              console.error(`[Purchases] No se pudo procesar la CxP de la compra anulada ${doc.invoiceNumber || doc.id}:`, cxpErr);
+            }
           } catch (err: any) {
             await releaseInventoryReversal(req, 'compras', doc.id);
+            await restoreStatusRaw(req, 'compras', doc.id, 'completed');
             console.error(`[Purchases] CRÍTICO: Error revirtiendo la compra ${doc.invoiceNumber || doc.id}:`, err);
             throw new Error(`No se pudo anular la compra: ${err.message || 'Desconocido'}`);
           }

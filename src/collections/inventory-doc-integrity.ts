@@ -69,6 +69,19 @@ export async function releaseInventoryReversal(req: any, slug: string, id: any):
   }
 }
 
+// Restaura el status con el Model crudo (sin hooks). Payload commitea el nuevo
+// status ANTES de que corra el afterChange; si la reversión falla a mitad, el
+// documento quedaría en 'cancelled' pero con el inventario a medio revertir y
+// congelado por el ciclo de vida. Devolverlo a su estado previo (normalmente
+// 'completed') deja el documento consistente y reintentable.
+export async function restoreStatusRaw(req: any, slug: string, id: any, status: string): Promise<void> {
+  try {
+    await model(req, slug).updateOne({ _id: id }, { $set: { status } });
+  } catch (err) {
+    console.error(`[Inventario] CRÍTICO: no se pudo restaurar el status de ${slug} ${id} a '${status}':`, err);
+  }
+}
+
 // Guard de beforeChange para documentos con ciclo draft → completed → cancelled.
 // - Nunca se vuelve a 'draft' desde 'completed' (protege también documentos legacy
 //   completados antes de que existiera el flag).

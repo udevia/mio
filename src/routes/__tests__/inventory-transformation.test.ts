@@ -221,3 +221,46 @@ describe('DELETE /order/:id', () => {
     expect(res.json).toHaveBeenCalledWith({ success: true });
   });
 });
+
+describe('POST /order/:id/reset (recuperar orden atascada en processing)', () => {
+  const h = getHandler(router, 'post', '/order/:id/reset');
+  const withMov = (applied: any) => { p.collections = { 'inventory-movements': { Model: { findOne: jest.fn().mockResolvedValue(applied) } } }; };
+
+  it('403 sin permisos', async () => {
+    const res = makeRes();
+    await h({ user: null, params: { id: 'o1' } }, res);
+    expect(res.status).toHaveBeenCalledWith(403);
+  });
+
+  it('404 si la orden no existe', async () => {
+    p.findByID.mockResolvedValue(null);
+    const res = makeRes();
+    await h({ ...admin, params: { id: 'oX' } }, res);
+    expect(res.status).toHaveBeenCalledWith(404);
+  });
+
+  it('400 si la orden no está en processing', async () => {
+    p.findByID.mockResolvedValue({ id: 'o1', status: 'completed' });
+    const res = makeRes();
+    await h({ ...admin, params: { id: 'o1' } }, res);
+    expect(res.status).toHaveBeenCalledWith(400);
+  });
+
+  it('409 si ya tiene movimientos aplicados (no es seguro reintentar)', async () => {
+    p.findByID.mockResolvedValue({ id: 'o1', status: 'processing' });
+    withMov({ _id: 'mv1' });
+    const res = makeRes();
+    await h({ ...admin, params: { id: 'o1' } }, res);
+    expect(res.status).toHaveBeenCalledWith(409);
+    expect(p.update).not.toHaveBeenCalled();
+  });
+
+  it('devuelve a pending si está en processing y sin movimientos', async () => {
+    p.findByID.mockResolvedValue({ id: 'o1', status: 'processing' });
+    withMov(null);
+    const res = makeRes();
+    await h({ ...admin, params: { id: 'o1' } }, res);
+    expect(p.update).toHaveBeenCalledWith({ collection: 'transformation-orders', id: 'o1', data: { status: 'pending' } });
+    expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ success: true }));
+  });
+});

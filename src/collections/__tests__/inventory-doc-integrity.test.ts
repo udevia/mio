@@ -1,6 +1,7 @@
 import {
   releaseInventoryProcessing,
   releaseInventoryReversal,
+  restoreStatusRaw,
   assertDeletableInventoryDoc,
   inventoryIntegrityFields,
 } from '../inventory-doc-integrity';
@@ -19,6 +20,15 @@ describe('inventory-doc-integrity — releases tolerantes a fallo', () => {
   it('release de reversión no lanza si el updateOne falla (solo loguea)', async () => {
     const model = { updateOne: jest.fn().mockRejectedValue(new Error('down')) };
     await expect(releaseInventoryReversal(reqWithModel(model), 'receptions', 'x1')).resolves.toBeUndefined();
+  });
+
+  it('restoreStatusRaw setea el status y no lanza si el updateOne falla', async () => {
+    const ok = { updateOne: jest.fn().mockResolvedValue({}) };
+    await restoreStatusRaw(reqWithModel(ok), 'receptions', 'x1', 'completed');
+    expect(ok.updateOne).toHaveBeenCalledWith({ _id: 'x1' }, { $set: { status: 'completed' } });
+
+    const bad = { updateOne: jest.fn().mockRejectedValue(new Error('down')) };
+    await expect(restoreStatusRaw(reqWithModel(bad), 'receptions', 'x1', 'completed')).resolves.toBeUndefined();
   });
 });
 

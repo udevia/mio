@@ -168,9 +168,12 @@ describe('InternalTransfers — afterChange (Kardex dual)', () => {
   });
 
   it('anulación: repone origen primero y descarga destino lote a lote', async () => {
+    // movModel.find es crudo (sin populate): m.lot es ObjectId → String(m.lot) da el hex.
+    // Simulamos con un objeto cuyo toString() devuelve el id, como hace un ObjectId real.
+    const objIdLike = (hex: string) => ({ toString: () => hex });
     const inMoves = [
       { lot: 'lotD1', quantity: 3 },
-      { lot: { id: 'lotD2' }, quantity: 1 },
+      { lot: objIdLike('lotD2'), quantity: 1 },
     ];
     const { payload } = makeTransferPayload({}, { inMoves });
     await afterChange({
@@ -222,6 +225,7 @@ describe('InternalTransfers — afterChange (Kardex dual)', () => {
       })
     ).rejects.toThrow('Error revirtiendo el traspaso t6');
     expect(selfModel.updateOne).toHaveBeenCalledWith({ _id: 't6' }, { $set: { inventoryRevertedAt: null } });
+    expect(selfModel.updateOne).toHaveBeenCalledWith({ _id: 't6' }, { $set: { status: 'completed' } });
   });
 });
 

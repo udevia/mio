@@ -7,6 +7,7 @@ import {
   releaseInventoryProcessing,
   claimInventoryReversal,
   releaseInventoryReversal,
+  restoreStatusRaw,
   assertDocumentLifecycle,
   assertDeletableInventoryDoc,
   relId,
@@ -169,6 +170,7 @@ const InventoryAdjustments: CollectionConfig = {
             }
           } catch (err: any) {
             await releaseInventoryReversal(req, 'inventory-adjustments', doc.id);
+            await restoreStatusRaw(req, 'inventory-adjustments', doc.id, 'completed');
             console.error(`[InventoryAdjustments] CRÍTICO: Error revirtiendo ajuste ${doc.id}:`, err);
             throw new Error(`Error revirtiendo el ajuste ${doc.id}: ${err.message || 'Desconocido'}`);
           }

@@ -9,6 +9,7 @@ import {
   releaseInventoryProcessing,
   claimInventoryReversal,
   releaseInventoryReversal,
+  restoreStatusRaw,
   assertDocumentLifecycle,
   assertDeletableInventoryDoc,
   relId,
@@ -97,6 +98,25 @@ const Receptions: CollectionConfig = {
           operation,
           serializeItem: (i: any) => `${relId(i.product)}-${i.quantityReceived}`,
         });
+
+        // GUARD DE ANULACIÓN: al pasar completed→cancelled, validar que la mercancía
+        // siga en RECEPTION (su lote) ANTES de que Payload commitee. Si ya pasó a Sala
+        // por una compra facturada, el reverso fallaría a mitad y dejaría el documento
+        // atascado; bloquearlo aquí da un error limpio y no toca inventario.
+        if (operation === 'update' && originalDoc?.status === 'completed' && data.status === 'cancelled' && Array.isArray(originalDoc.items)) {
+          const lotsModel = (req.payload as any).collections['inventory-lots'].Model;
+          for (const item of originalDoc.items) {
+            const qty = Number(item.quantityReceived) || 0;
+            if (qty <= 0) continue;
+            const productId = relId(item.product);
+            if (!productId || !item.lotNumber) continue;
+            const lot = await lotsModel.findOne({ product: productId, lotNumber: item.lotNumber, warehouse: 'RECEPTION' });
+            const available = Number(lot?.quantity) || 0;
+            if (available < qty) {
+              throw new Error(`No se puede anular la recepción: la mercancía del lote "${item.lotNumber}" ya no está en Recepción (disponible ${available}, se requieren ${qty}). Probablemente ya fue facturada a Sala; anule primero la compra asociada.`);
+            }
+          }
+        }
 
         if (data.items && Array.isArray(data.items)) {
           for (const item of data.items) {
@@ -297,6 +317,10 @@ const Receptions: CollectionConfig = {
             );
           } catch (err: any) {
             await releaseInventoryReversal(req, 'receptions', doc.id);
+            // Payload ya commiteó 'cancelled'; devolverlo a 'completed' evita dejar la
+            // recepción congelada con el reverso a medias (la validación de beforeChange
+            // ya cubre el caso común; esto protege fallos inesperados de Mongo).
+            await restoreStatusRaw(req, 'receptions', doc.id, 'completed');
             console.error(`[Receptions] CRÍTICO: Error revirtiendo la recepción ${doc.receptionNumber}:`, err);
             throw new Error(`No se pudo anular la recepción: ${err.message || 'Desconocido'}`);
           }
