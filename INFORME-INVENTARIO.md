@@ -159,9 +159,11 @@ replicable a cualquier documento numerado (recepciones/facturas) agregando su cl
 ### Verificación
 - **979 tests unitarios** (jest) verdes, gate de cobertura 100% stmts/lines/funcs.
   Cada bug tiene un test de regresión que falla contra el código anterior.
-- **Suite e2e** (`e2e/`, Playwright + aserciones Mongo, 13 specs) verde 2× contra un
-  dump real: cada flujo se ejercita por el endpoint/pantalla del operador y se
-  verifican los invariantes stock↔lotes↔kardex antes/después. Incluye:
+- **Suite e2e** (Playwright + aserciones Mongo) — herramienta **interna/local, no
+  versionada** (fuera del repo y del CI; sirve para entender los flujos y verificar
+  contra un dump real). Se corrió verde 2× durante esta auditoría. Cada flujo se
+  ejercita por el endpoint/pantalla del operador y verifica los invariantes
+  stock↔lotes↔kardex antes/después. Incluye:
   - `06-dia-completo`: simula un día (sugerido→OC→recepción→facturación→
     transformación→ventas→merma→traspaso) y al cierre **reconstruye el stock desde el
     Kardex** exigiendo `bucket == suma de movimientos == suma de lotes` en los 4
@@ -170,7 +172,7 @@ replicable a cualquier documento numerado (recepciones/facturas) agregando su cl
     cantidades negativas, traspaso imposible, doble anulación+eliminar, retry
     concurrente de transformación, escritura directa al kardex). Cada intento se
     rechaza o es no-op; el ledger cierra reconciliado.
-  Ver `e2e/README.md`.
+  
 - **A2 verificado inactivo en producción** (SSH read-only, jul 2026): sin variables
   A2 en el `.env` de prod (autosync default `false`), 0 movimientos A2/import en el
   Kardex jamás, y 0 líneas `[Sync A2]`/`[A2 Push]` en los logs de pm2 (66h uptime).
