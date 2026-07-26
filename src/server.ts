@@ -13,6 +13,7 @@ import bulkUploadMediaRouter from "./routes/bulk-upload-media";
 import cleanupOrphanedMediaRouter from "./routes/cleanup-orphaned-media";
 import syncA2ProductsRouter, { startAutoSync } from "./routes/sync-a2-products";
 import { startReconciliationJob } from "./services/inventory-reconciliation";
+import { seedSequence } from "./services/sequence";
 import a2PushProductsRouter from "./routes/a2-push-products";
 import couponsRouter from "./routes/coupons";
 import reportsRouter from "./routes/reports";
@@ -2213,6 +2214,16 @@ payload.init({
 
     // Job nocturno de reconciliación de inventario (env-gated: RECON_ENABLED)
     startReconciliationJob(payload);
+
+    // Sembrar los contadores de secuencia al máximo número existente (idempotente).
+    // Sin esto, la numeración atómica arrancaría en 1 y chocaría con los documentos ya creados.
+    try {
+      await seedSequence(payload, 'ordenes', 'ordenes', 'number');
+      await seedSequence(payload, 'purchase-orders', 'purchase-orders', 'poNumber');
+      payload.logger.info('[Secuencias] Contadores de numeración sembrados.');
+    } catch (err) {
+      payload.logger.error('[Secuencias] Error sembrando contadores:', err);
+    }
   },
 });
 

@@ -45,6 +45,7 @@ import SellerBackups from "./collections/SellerBackups";
 import Roles from "./collections/Roles";
 import AuditLogs from "./collections/AuditLogs";
 import RequestLogs from "./collections/RequestLogs";
+import Counters from "./collections/Counters";
 import { withAuditHooks } from "./hooks/audit";
 import { withMenuVisibility } from "./access/applyMenu";
 import ServerLogsDashboard from "./components/ServerLogsDashboard";
@@ -133,6 +134,8 @@ export default buildConfig({
     ]),
     // Colecciones de auditoría (NO se auto-auditan — excluidas en withAuditHooks)
     AuditLogs, RequestLogs,
+    // Contadores de secuencia (cambian en cada creación; no tiene sentido auditarlos)
+    Counters,
   ]),
   globals: [ POSGlobal ],
   typescript: { outputFile: path.resolve(__dirname, "payload-types.ts") },

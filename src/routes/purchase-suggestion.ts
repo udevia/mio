@@ -477,28 +477,14 @@ router.post('/api/purchases/bulk-po', async (req, res) => {
       return res.status(400).json({ error: 'Faltan datos (proveedor o items)' });
     }
 
-    // Generar correlativo OC-XXXX
-    // Buscamos sin filtro para tener la secuencia global
-    const lastPO = await payload.find({
-      collection: 'purchase-orders',
-      sort: '-createdAt',
-      limit: 1,
-      depth: 0,
-    });
-    
-    let count = 1;
-    if (lastPO.docs.length > 0) {
-      const match = (lastPO.docs[0].poNumber || '').match(/(\d+)/);
-      if (match) count = parseInt(match[0]) + 1;
-    }
-    const poNumber = `OC-${String(count).padStart(4, '0')}`;
-
-    console.log(`[Suggestion] Generando OC ${poNumber} para proveedor ${supplierId}...`);
+    // El número de OC (OC-XXXX) lo asigna el beforeChange de purchase-orders con el
+    // contador atómico compartido. Antes esta ruta generaba su propio correlativo
+    // ("buscar última + 1"), que colisionaba con el de la colección y bajo concurrencia.
+    console.log(`[Suggestion] Generando OC para proveedor ${supplierId}...`);
 
     const newPO = await payload.create({
       collection: 'purchase-orders',
       data: {
-        poNumber,
         supplier: supplierId,
         date: new Date().toISOString(),
         status: 'draft',
