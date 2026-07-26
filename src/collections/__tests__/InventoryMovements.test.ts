@@ -49,9 +49,13 @@ const beforeChange = getHook(InventoryMovements, 'beforeChange');
 
 describe('InventoryMovements — access (historial inmutable)', () => {
   const acc = InventoryMovements.access as any;
-  it('lectura requiere usuario; create/update/delete bloqueados', async () => {
-    expect(await acc.read({ req: { user: { id: 'u' } } })).toBe(true);
+  it('lectura: backoffice sí, storefront/guest no; create/update/delete bloqueados', async () => {
+    // Roles operativos del backoffice pueden leer el Kardex
+    expect(await acc.read({ req: { user: { id: 'v', collection: 'vendedores' } } })).toBe(true);
+    expect(await acc.read({ req: { user: { id: 's', collection: 'supervisores' } } })).toBe(true);
+    // Guest y cliente del storefront (users) NO pueden leer el Kardex (fuga cerrada)
     expect(await acc.read({ req: { user: null } })).toBe(false);
+    expect(await acc.read({ req: { user: { id: 'c', collection: 'users' } } })).toBe(false);
     expect(acc.create()).toBe(false);
     expect(acc.update()).toBe(false);
     expect(acc.delete()).toBe(false);
