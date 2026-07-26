@@ -10,6 +10,7 @@ import { NewOrden } from "../graphics/emails/new-orden";
 import { NewOrderForAdmin } from "../graphics/emails/new-order-admin";
 import { kommoIntegration } from "../services/kommo/kommo-integration";
 import { userCan, can } from "../access";
+import { nextSequence } from "../services/sequence";
 
 // Utilidades de redondeo para evitar ruido visual
 const round2 = (val: any) => {
@@ -128,27 +129,10 @@ const beforeChangeHook: CollectionBeforeChangeHook = async ({
       // No bloqueamos la orden si hay un error técnico en la validación
     }
 
-    // Buscar la última orden creada
-    const lastOrder = await req.payload.find({
-      collection: "ordenes",
-      sort: "-createdAt",
-      limit: 1,
-    });
-
-    let nextNumber = 1;
-
-    if (lastOrder.docs.length > 0) {
-      const lastNumber = lastOrder.docs[0].number;
-      // Extraer el número del formato ORD-XXXXX
-      const match = lastNumber.match(/ORD-(\d+)/);
-      if (match) {
-        nextNumber = parseInt(match[1], 10) + 1;
-      }
-    }
-
-    // Formatear con ceros a la izquierda (5 dígitos)
-    const formattedNumber = `ORD-${nextNumber.toString().padStart(5, "0")}`;
-    data.number = formattedNumber;
+    // Número de orden: contador atómico ($inc sobre el doc de secuencia). Reemplaza
+    // el "buscar última + 1", que bajo checkouts simultáneos calculaba el mismo número
+    // y todas menos una fallaban por índice único. Ver services/sequence.ts.
+    data.number = await nextSequence(req.payload, 'ordenes', { prefix: 'ORD', pad: 5 });
 
     // Detectar si el creador es un vendedor
     const isVendedor = req?.user && req.user.collection === 'vendedores';

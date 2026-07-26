@@ -139,12 +139,14 @@ describe('POST /api/purchases/bulk-po', () => {
     expect(res.status).toHaveBeenCalledWith(400);
   });
 
-  it('genera correlativo OC incremental', async () => {
-    p.find.mockResolvedValue({ docs: [{ poNumber: 'OC-0004' }] });
+  it('crea la OC sin fijar el poNumber (lo asigna el contador de la colección)', async () => {
     const res = makeRes();
     await h({ body: { supplierId: 's1', items: [{ id: 'p1', suggested: 3, cost: 2 }] } }, res);
     const createArg = p.create.mock.calls[0][0];
-    expect(createArg.data.poNumber).toBe('OC-0005');
+    // La ruta ya NO genera el correlativo (evita la colisión con el hook de la colección);
+    // delega en el beforeChange de purchase-orders (contador atómico compartido).
+    expect(createArg.data.poNumber).toBeUndefined();
+    expect(createArg.collection).toBe('purchase-orders');
     expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ success: true }));
   });
 

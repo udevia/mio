@@ -97,4 +97,30 @@ test.describe('Concurrencia — no sobreventa bajo paralelismo', () => {
     expect(after.stockMain).toBe(30 - sold);
     await reconcileFromKardex(pid, 'concurrencia límite');
   });
+
+  test('contador atómico: ventas simultáneas obtienen números de orden únicos (no colisión)', async ({ request }) => {
+    await reset(500, request); // stock de sobra: aquí probamos la NUMERACIÓN, no el stock
+    // 12 ventas simultáneas con cantidades distintas (→ totales distintos, para no chocar
+    // con el guard anti-duplicados por ráfaga). Antes del contador atómico, casi todas
+    // fallaban con 500 por número ORD-XXXXX duplicado (índice único).
+    const qtys = Array.from({ length: 12 }, (_, i) => 1 + i);
+    const results = await Promise.all(qtys.map((q) =>
+      request.post('/api/ordenes', {
+        headers: authHeaders(token),
+        data: {
+          status: FACTURADO_ID, exchange: exchangeId, total: String(q * 10),
+          products: [{ product: [pid], quantity: String(q), price: '10' }],
+          paymentCash: [{ amount: q * 10, currency: 'USD' }],
+        },
+      })
+    ));
+    const ok = results.filter((r) => r.ok());
+    const bodies = await Promise.all(ok.map((r) => r.json()));
+    const numbers = bodies.map((b) => b?.doc?.number).filter(Boolean);
+    console.log(`[numeración] ${ok.length}/12 creadas, números únicos: ${new Set(numbers).size}`);
+
+    // Todas deben crearse (hay stock) y con número único — cero colisiones.
+    expect(ok.length).toBe(12);
+    expect(new Set(numbers).size).toBe(12);
+  });
 });

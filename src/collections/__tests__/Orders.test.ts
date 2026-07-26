@@ -27,6 +27,7 @@ const setup = (opts: any = {}) => {
     findOne: jest.fn().mockResolvedValue(opts.previousReversal ?? null),
   };
   payload.collections = {
+    ...payload.collections, // conserva el mock de 'counters' que inyecta makeMockPayload
     ordenes: { Model: ordersModel },
     'inventory-movements': { Model: movementsModel },
     ...(opts.collections || {}),
@@ -364,22 +365,13 @@ describe('Orders — beforeChange create ramas extra', () => {
     expect(result.number).toBe('ORD-00001');
   });
 
-  it('número: incrementa desde la última orden ORD-XXXXX', async () => {
-    const { req } = setup({
-      find: async ({ collection, sort }: any) =>
-        collection === 'ordenes' && sort ? { docs: [{ number: 'ORD-00041' }] } : { docs: [] },
-    });
-    const result = await beforeChange({ data: { total: 0 }, operation: 'create', req });
-    expect(result.number).toBe('ORD-00042');
-  });
-
-  it('número: última orden sin formato ORD- reinicia a 1', async () => {
-    const { req } = setup({
-      find: async ({ collection, sort }: any) =>
-        collection === 'ordenes' && sort ? { docs: [{ number: 'RARO' }] } : { docs: [] },
-    });
-    const result = await beforeChange({ data: { total: 0 }, operation: 'create', req });
-    expect(result.number).toBe('ORD-00001');
+  it('número: lo asigna el contador atómico (ORD-<seq> con pad 5)', async () => {
+    // El contador mock arranca en seq=1 por req; dos creaciones dan números distintos.
+    const { req } = setup();
+    const r1 = await beforeChange({ data: { total: 0 }, operation: 'create', req });
+    const r2 = await beforeChange({ data: { total: 0 }, operation: 'create', req });
+    expect(r1.number).toBe('ORD-00001');
+    expect(r2.number).toBe('ORD-00002'); // secuencia atómica, no "buscar última + 1"
   });
 
   it('createdBy: vendedor como creador', async () => {

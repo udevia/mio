@@ -52,6 +52,7 @@ export interface Config {
     roles: Role;
     'audit-logs': AuditLog;
     'request-logs': RequestLog;
+    counters: Counter;
   };
   globals: {
     pos: Po;
@@ -1282,6 +1283,13 @@ export interface RequestLog {
   ip?: string;
   userAgent?: string;
   contentLength?: number;
+  updatedAt: string;
+  createdAt: string;
+}
+export interface Counter {
+  id: string;
+  name: string;
+  seq: number;
   updatedAt: string;
   createdAt: string;
 }
