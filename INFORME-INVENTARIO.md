@@ -147,8 +147,17 @@ siempre, incluso para stock de ajustes/import.
   > stock; el guard `$gte` deja pasar solo lo que cabe, nunca sobreventa, ledger
   reconcilia. Evidencia del guard bajo paralelismo real.
 
+### 11. Numeración atómica de documentos (contador de secuencia)
+Nuevo servicio `services/sequence.ts` + colección `counters`. `nextSequence(key,{prefix,pad})`
+usa un `$inc` atómico sobre un doc por secuencia → cada creación concurrente recibe un
+número único, eliminando la colisión del "buscar última + 1". Aplicado a Orders
+(`ORD-`) y PurchaseOrders (`OC-`); el `bulk-po` del sugerido delega en el hook de la
+colección (clave compartida, cierra la doble fuente de `OC-`). `seedSequence` siembra
+cada contador al máximo existente en el arranque (idempotente, `$max`). Modelo
+replicable a cualquier documento numerado (recepciones/facturas) agregando su clave.
+
 ### Verificación
-- **973 tests unitarios** (jest) verdes, gate de cobertura 100% stmts/lines/funcs.
+- **979 tests unitarios** (jest) verdes, gate de cobertura 100% stmts/lines/funcs.
   Cada bug tiene un test de regresión que falla contra el código anterior.
 - **Suite e2e** (`e2e/`, Playwright + aserciones Mongo, 13 specs) verde 2× contra un
   dump real: cada flujo se ejercita por el endpoint/pantalla del operador y se
@@ -213,15 +222,13 @@ externos o excede el alcance del PR. Se listan para decidirlos aparte.
   antes de ejecutar) o un token de idempotencia por request.
 
 ### Otros
-- **Colisión de numeración de órdenes bajo concurrencia** (`Orders.ts:131-151`): el
-  `number` (`ORD-XXXXX`, `unique`) se genera "buscar última + 1". Con dos o más
-  checkouts simultáneos, todos calculan el mismo número y solo uno gana el índice
-  único; los demás fallan con 500 (clave duplicada). Detectado por el test de
-  concurrencia. **El inventario queda consistente igual** (no es un descuadre de
-  stock), pero el cliente ve un error. Es robustez de creación de orden, no de
-  inventario; el fix es un contador atómico (`findOneAndUpdate $inc` sobre un doc
-  de secuencia) o reintento. Mismo patrón que el correlativo `OC-XXXX` de `bulk-po`
-  (`purchase-suggestion.ts`), que también puede colisionar.
+- **Colisión de numeración de órdenes/OC bajo concurrencia — CORREGIDO.** El `number`
+  (`ORD-XXXXX`) y el `poNumber` (`OC-XXXX`) se generaban "buscar última + 1": checkouts
+  simultáneos calculaban el mismo número y todas menos una fallaban con 500 (índice
+  único). Además el `OC-XXXX` se generaba en dos fuentes (colección + `bulk-po`) que
+  colisionaban entre sí incluso sin concurrencia. Fix (sección 11): contador atómico
+  (`counters` + `nextSequence` con `$inc`), sembrado al máximo existente en el arranque.
+  Verificado por e2e (12 ventas simultáneas → 12 números únicos).
 - **Corrección de redondeo `InventoryMovements.ts`**: un `updateOne $set quantity`
   fuera del `$inc` puede pisar un `$inc` concurrente. Efecto marginal.
 - **Deriva de ledger de lotes bajo concurrencia (LOW).** El guard FEFO usa
