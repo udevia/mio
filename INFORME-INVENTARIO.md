@@ -223,6 +223,21 @@ externos o excede el alcance del PR. Se listan para decidirlos aparte.
   El guard client-side existe. Fix futuro: exigir siempre una orden (guardar borrador
   antes de ejecutar) o un token de idempotencia por request.
 
+### Sugerido: cold-start de productos sin historial
+- Un producto **nunca vendido** tiene velocidad 0 → `targetStock` 0 → sugerido 0: no
+  aparece en el sugerido salvo con `showAll`. Es un límite **inherente** del modelo por
+  velocidad: sin señal de demanda no se puede *calcular* una cantidad (meterle un número
+  fijo sería inventar).
+- Products tiene campos de reorden (`minReorderPoint`, `maxReorderPoint`,
+  `optimalReorderPoint`) que **el sugerido ignora** y que están **0% poblados** en prod
+  (0 de 4773). Podrían usarse como piso del target (`max(velocidad, optimalReorderPoint)`)
+  para cubrir el cold-start, pero no aportan hasta que el comprador los configure.
+- **Decisión (jul 2026): quedarnos solo con velocidad por ahora.** La velocidad es la
+  señal correcta y dinámica para los productos que venden; el reorden estático se
+  desactualiza y nadie lo mantiene. Para el cold-start, la opción no-invasiva pendiente
+  es solo *visibilidad* (un bucket "sin histórico / revisar" con stock ≤ 0, activos y con
+  proveedor, cantidad manual), no cálculo. No implementado por ahora.
+
 ### Otros
 - **Colisión de numeración de órdenes/OC bajo concurrencia — CORREGIDO.** El `number`
   (`ORD-XXXXX`) y el `poNumber` (`OC-XXXX`) se generaban "buscar última + 1": checkouts
