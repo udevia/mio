@@ -182,3 +182,4 @@ build/
 test-results/
 playwright-report/
 .playwright/
+e2e/
