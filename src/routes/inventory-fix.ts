@@ -1,6 +1,7 @@
 import express, { Request, Response } from 'express';
 import payload from 'payload';
 import { logAudit } from '../hooks/audit';
+import { reconcileAll } from '../services/inventory-reconciliation';
 
 const router = express.Router();
 
@@ -56,123 +57,11 @@ router.get('/product/:id', async (req: Request, res: Response) => {
 // Escaneo global: detecta discrepancias matemáticas entre el stock del producto
 // maestro y el último valor del Kardex, así como saltos de secuencia.
 // =============================================================================
-router.get('/scan', async (req: Request, res: Response) => {
+router.get('/scan', async (_req: Request, res: Response) => {
   try {
-    const productsResult = await payload.find({
-      collection: 'productos',
-      limit: 10000,
-      depth: 0,
-    });
-
-    const inconsistencies: any[] = [];
-    const lotsModel = (payload as any).collections['inventory-lots'].Model;
-
-    for (const product of productsResult.docs as any[]) {
-      const productId = product.id;
-
-      // Traer los movimientos ordenados cronológicamente
-      const movResult = await payload.find({
-        collection: 'inventory-movements',
-        where: { product: { equals: productId } },
-        limit: 10000,
-        sort: 'createdAt',
-        depth: 0,
-      });
-
-      const movements = movResult.docs as any[];
-
-      // Reconstruir saldos por almacén
-      let runMain = 0;
-      let runReception = 0;
-      let runShowroom = 0;
-      let runDamaged = 0;
-      let runGlobal = 0;
-      
-      let prevSeq = 0;
-      let hasFracture = false;
-      let fractureDetails: any = null;
-
-      for (const mov of movements) {
-        const qty = Number(mov.quantity) || 0;
-        const delta = mov.type === 'in' ? Math.abs(qty) : -Math.abs(qty);
-        const wh = mov.warehouse || 'MAIN';
-
-        // Acumular en el almacén correspondiente
-        if (wh === 'MAIN') runMain = round4(runMain + delta);
-        else if (wh === 'RECEPTION') runReception = round4(runReception + delta);
-        else if (wh === 'SHOWROOM') runShowroom = round4(runShowroom + delta);
-        else if (wh === 'DAMAGED') runDamaged = round4(runDamaged + delta);
-        
-        runGlobal = round4(runGlobal + delta);
-
-        // Detectar saltos de secuencia
-        const seq = Number(mov.sequenceNumber) || 0;
-        if (prevSeq > 0 && seq > 0 && seq !== prevSeq + 1) {
-          hasFracture = true;
-          fractureDetails = { at: mov.createdAt, gap: seq - prevSeq - 1 };
-        }
-        prevSeq = seq;
-      }
-
-      // Comparar contra campos maestros del producto
-      const diffs: string[] = [];
-      if (runMain !== round4(product.stockMain || 0)) diffs.push(`Sala: ${product.stockMain} != ${runMain}`);
-      if (runReception !== round4(product.stockReception || 0)) diffs.push(`Rec: ${product.stockReception} != ${runReception}`);
-      if (runShowroom !== round4(product.stockShowroom || 0)) diffs.push(`Show: ${product.stockShowroom} != ${runShowroom}`);
-      if (runDamaged !== round4(product.stockDamaged || 0)) diffs.push(`Dañ: ${product.stockDamaged} != ${runDamaged}`);
-      if (runGlobal !== round4(product.quantity || 0)) diffs.push(`Global: ${product.quantity} != ${runGlobal}`);
-
-      // Reconciliar bucket del producto vs suma de lotes por almacén.
-      // Un descuadre aquí (aunque bucket==kardex) significa que el ledger de lotes
-      // se desincronizó del maestro (p.ej. lotes negativos, entradas sin lote legacy).
-      const lotAgg = await lotsModel.aggregate([
-        { $match: { product: productId } },
-        { $group: { _id: '$warehouse', qty: { $sum: '$quantity' } } },
-      ]);
-      const lotByWh: Record<string, number> = { MAIN: 0, RECEPTION: 0, SHOWROOM: 0, DAMAGED: 0 };
-      for (const g of lotAgg) lotByWh[g._id || 'MAIN'] = round4(g.qty || 0);
-      const lotDiffs: string[] = [];
-      if (lotByWh.MAIN !== round4(product.stockMain || 0)) lotDiffs.push(`Sala lotes: ${product.stockMain} != ${lotByWh.MAIN}`);
-      if (lotByWh.RECEPTION !== round4(product.stockReception || 0)) lotDiffs.push(`Rec lotes: ${product.stockReception} != ${lotByWh.RECEPTION}`);
-      if (lotByWh.SHOWROOM !== round4(product.stockShowroom || 0)) lotDiffs.push(`Show lotes: ${product.stockShowroom} != ${lotByWh.SHOWROOM}`);
-      if (lotByWh.DAMAGED !== round4(product.stockDamaged || 0)) lotDiffs.push(`Dañ lotes: ${product.stockDamaged} != ${lotByWh.DAMAGED}`);
-      const hasNegativeLot = lotAgg.some((g: any) => Number(g.qty) < 0);
-
-      if (diffs.length > 0 || lotDiffs.length > 0 || hasFracture) {
-        const allDiffs = [...diffs, ...lotDiffs];
-        // Prioridad de tipo: fractura de secuencia > descuadre kardex > descuadre lotes.
-        const type = hasFracture ? 'FRACTURA' : (diffs.length > 0 ? 'WAREHOUSE_MISMATCH' : 'LOT_MISMATCH');
-        inconsistencies.push({
-          id: productId,
-          title: product.title,
-          sku: product.sku,
-          type,
-          details: allDiffs.join(' | '),
-          masterData: {
-            main: product.stockMain,
-            rec: product.stockReception,
-            show: product.stockShowroom,
-            dam: product.stockDamaged,
-            total: product.quantity
-          },
-          kardexData: {
-            main: runMain,
-            rec: runReception,
-            show: runShowroom,
-            dam: runDamaged,
-            total: runGlobal
-          },
-          lotData: lotByWh,
-          hasNegativeLot,
-          fractureDetails: hasFracture ? fractureDetails : null,
-        });
-      }
-    }
-
-    return res.json({
-      count: inconsistencies.length,
-      inconsistencies,
-    });
+    // Reconciliación en lote (3 consultas) — ver services/inventory-reconciliation.
+    const { count, scanned, inconsistencies } = await reconcileAll(payload as any);
+    return res.json({ count, scanned, inconsistencies });
   } catch (error: any) {
     console.error(`[inventory-fix/scan] Error:`, error);
     return res.status(500).json({ error: `Error en escaneo: ${error.message}` });
