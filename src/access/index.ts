@@ -130,7 +130,11 @@ export const loggedInOrCan =
   async (args) => {
     const user = (args as any)?.req?.user;
     if (!user) return false; // guests no
-    if (user.collection !== "admins") return true; // otros roles logueados
+    // Roles operativos del backoffice (no usan la matriz de permisos): lectura OK.
+    if (user.collection === "vendedores" || user.collection === "supervisores") return true;
+    // Clientes del storefront (colección `users`) NO deben leer recursos de backoffice
+    // (Kardex, plantillas). Antes cualquier no-admin pasaba y filtraba estos datos.
+    if (user.collection !== "admins") return false;
     return userCan(user, resource, "read"); // admins: por matriz de rol
   };
 
