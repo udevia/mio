@@ -8,9 +8,15 @@ describe('Addresses', () => {
 
   const a = async (fn: any, req: any) => fn(req);
 
-  it('read: público para storefront, gateado por rol para admins', async () => {
-    expect(await a(Addresses.access!.read!, { req: { user: undefined } })).toBe(true);
-    expect(await a(Addresses.access!.read!, { req: { user: { collection: 'users' } } })).toBe(true);
+  it('read: cliente solo lo suyo, staff todo, admin por rol, guest nada', async () => {
+    // guest: nada (antes era público → fuga de PII)
+    expect(await a(Addresses.access!.read!, { req: { user: undefined } })).toBe(false);
+    // cliente del storefront: filtrado por dueño (Where scoped a su id)
+    expect(await a(Addresses.access!.read!, { req: { user: { collection: 'users', id: 'u1' } } }))
+      .toEqual({ usedByUsers: { equals: 'u1' } });
+    // staff operativo: todo
+    expect(await a(Addresses.access!.read!, { req: { user: { collection: 'vendedores', id: 'v1' } } })).toBe(true);
+    // admin: por matriz de rol
     expect(await a(Addresses.access!.read!, { req: { user: { collection: 'admins', role: { permissions: { customers: { read: true } } } } } })).toBe(true);
     expect(await a(Addresses.access!.read!, { req: { user: { collection: 'admins', role: { permissions: {} } } } })).toBe(false);
   });
