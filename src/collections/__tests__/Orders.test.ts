@@ -18,13 +18,27 @@ const setup = (opts: any = {}) => {
   if (opts.findByID) payload.findByID.mockImplementation(opts.findByID);
   if (opts.create) payload.create.mockImplementation(opts.create);
   if (opts.update) payload.update.mockImplementation(opts.update);
+  // Models crudos usados por el lock de reversión de inventario (anular/eliminar)
+  const ordersModel = {
+    findOneAndUpdate: jest.fn().mockResolvedValue(opts.revertClaimOk === false ? null : { _id: 'o1' }),
+    updateOne: jest.fn().mockResolvedValue({}),
+  };
+  const movementsModel = {
+    findOne: jest.fn().mockResolvedValue(opts.previousReversal ?? null),
+  };
+  payload.collections = {
+    ...payload.collections, // conserva el mock de 'counters' que inyecta makeMockPayload
+    ordenes: { Model: ordersModel },
+    'inventory-movements': { Model: movementsModel },
+    ...(opts.collections || {}),
+  };
   const req = makeReq(payload, {
     user: opts.user ?? null,
     headers: opts.headers ?? {},
     socket: { remoteAddress: '1.1.1.1' },
     ip: '1.1.1.1',
   });
-  return { payload, req };
+  return { payload, req, ordersModel, movementsModel };
 };
 
 const buildReq = (opts: { user?: any; findByID?: any; find?: any } = {}) => {
@@ -252,6 +266,64 @@ describe('Orders — access (RBAC)', () => {
 // beforeChange create — ramas restantes (idempotencia, número, vendedor, exchange,
 // guest, invoice, retención, cupones, pago)
 // ─────────────────────────────────────────────────────────────────────────────
+describe('Orders — guard anti-inflado (beforeChange update)', () => {
+  it('bloquea agregar un producto que no estaba en la orden original', async () => {
+    const { req } = setup();
+    await expect(
+      beforeChange({
+        data: { products: [{ product: ['p1'], quantity: '1' }, { product: ['p2'], quantity: '1' }] },
+        originalDoc: { products: [{ product: ['p1'], quantity: '1' }] },
+        operation: 'update',
+        req,
+      })
+    ).rejects.toThrow('No se pueden agregar productos');
+  });
+
+  it('permite editar una orden sin agregar productos nuevos', async () => {
+    const { req } = setup();
+    const data = { products: [{ product: ['p1'], quantity: '1' }], notes: 'x' };
+    await expect(
+      beforeChange({ data, originalDoc: { products: [{ product: ['p1'], quantity: '1' }] }, operation: 'update', req })
+    ).resolves.toBe(data);
+  });
+
+  it('bloquea reactivar una orden anulada (inventario ya repuesto)', async () => {
+    const { req } = setup({
+      findByID: async ({ collection }: any) => (collection === 'status-orders' ? { name: 'Facturado' } : null),
+    });
+    await expect(
+      beforeChange({
+        data: { status: 's-activo' },
+        originalDoc: { inventoryReverted: true, status: 's-anulado', products: [] },
+        operation: 'update',
+        req,
+      })
+    ).rejects.toThrow('No se puede reactivar una orden anulada');
+  });
+
+  it('si falla la consulta del status al reactivar, bloquea igual (status desconocido)', async () => {
+    const { req } = setup({ findByID: async () => { throw new Error('status caído'); } });
+    await expect(
+      beforeChange({
+        data: { status: 's-activo' },
+        originalDoc: { inventoryReverted: true, status: 's-anulado', products: [] },
+        operation: 'update',
+        req,
+      })
+    ).rejects.toThrow('No se puede reactivar una orden anulada');
+  });
+
+  it('permite mantener anulada una orden ya revertida (mismo tipo cancelación)', async () => {
+    const { req } = setup({
+      findByID: async ({ collection }: any) => (collection === 'status-orders' ? { name: 'Cancelado' } : null),
+    });
+    const data = { status: 's-otro-anulado' };
+    await expect(
+      beforeChange({ data, originalDoc: { inventoryReverted: true, status: 's-anulado', products: [] }, operation: 'update', req })
+    ).resolves.toBe(data);
+  });
+});
+
 describe('Orders — beforeChange create ramas extra', () => {
   it('idempotencia: bloquea por DNI de invoice coincidente', async () => {
     const { req } = setup({
@@ -293,22 +365,13 @@ describe('Orders — beforeChange create ramas extra', () => {
     expect(result.number).toBe('ORD-00001');
   });
 
-  it('número: incrementa desde la última orden ORD-XXXXX', async () => {
-    const { req } = setup({
-      find: async ({ collection, sort }: any) =>
-        collection === 'ordenes' && sort ? { docs: [{ number: 'ORD-00041' }] } : { docs: [] },
-    });
-    const result = await beforeChange({ data: { total: 0 }, operation: 'create', req });
-    expect(result.number).toBe('ORD-00042');
-  });
-
-  it('número: última orden sin formato ORD- reinicia a 1', async () => {
-    const { req } = setup({
-      find: async ({ collection, sort }: any) =>
-        collection === 'ordenes' && sort ? { docs: [{ number: 'RARO' }] } : { docs: [] },
-    });
-    const result = await beforeChange({ data: { total: 0 }, operation: 'create', req });
-    expect(result.number).toBe('ORD-00001');
+  it('número: lo asigna el contador atómico (ORD-<seq> con pad 5)', async () => {
+    // El contador mock arranca en seq=1 por req; dos creaciones dan números distintos.
+    const { req } = setup();
+    const r1 = await beforeChange({ data: { total: 0 }, operation: 'create', req });
+    const r2 = await beforeChange({ data: { total: 0 }, operation: 'create', req });
+    expect(r1.number).toBe('ORD-00001');
+    expect(r2.number).toBe('ORD-00002'); // secuencia atómica, no "buscar última + 1"
   });
 
   it('createdBy: vendedor como creador', async () => {
@@ -1218,6 +1281,39 @@ describe('Orders — afterChange update (anulación)', () => {
     await afterChange({ doc: { id: 'o8' }, previousDoc: {}, operation: 'update', req });
     expect(payload.findByID).not.toHaveBeenCalled();
   });
+
+  it('idempotencia: si el inventario ya fue repuesto (flag) la anulación no duplica la reposición', async () => {
+    const { req, payload } = cancelSetup({ overrides: { revertClaimOk: false } });
+    await afterChange({
+      doc: { id: 'o9', number: 'ORD-9', status: 's2', products: [{ product: 'p1', quantity: 2 }] },
+      previousDoc: { status: 's1' },
+      operation: 'update',
+      req,
+    });
+    // La CxC se anula igual (tiene su propio guard), pero NO se crean movimientos
+    expect(payload.create).not.toHaveBeenCalled();
+  });
+
+  it('si la reversión falla se libera el lock para permitir reintento', async () => {
+    const { req, ordersModel } = setup({
+      findByID: async ({ collection }: any) =>
+        collection === 'status-orders' ? { name: 'Anulada' } : { isCombo: false },
+      find: async () => ({ docs: [] }),
+      create: async ({ collection }: any) => {
+        if (collection === 'inventory-movements') throw new Error('rev fail');
+        return { id: 'x' };
+      },
+    });
+    await expect(
+      afterChange({
+        doc: { id: 'o10', status: 's2', products: [{ product: 'p1', quantity: 1 }] },
+        previousDoc: { status: 's1' },
+        operation: 'update',
+        req,
+      })
+    ).rejects.toThrow(/Error revirtiendo inventario/);
+    expect(ordersModel.updateOne).toHaveBeenCalledWith({ _id: 'o10' }, { $set: { inventoryReverted: false } });
+  });
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1312,6 +1408,99 @@ describe('Orders — beforeDelete', () => {
       },
     });
     await expect(beforeDelete({ id: 'o5', req })).rejects.toThrow(/No se pudo eliminar la orden/);
+  });
+
+  it('idempotencia: orden ya anulada (flag) se elimina SIN duplicar la reposición', async () => {
+    const { req, payload } = setup({
+      revertClaimOk: false, // el flag inventoryReverted ya estaba en true
+      findByID: async ({ collection }: any) =>
+        collection === 'ordenes'
+          ? { number: 'ORD-6', products: [{ product: 'p1', quantity: '2' }] }
+          : { isCombo: false },
+    });
+    await beforeDelete({ id: 'o6', req });
+    expect(payload.create).not.toHaveBeenCalled();
+  });
+
+  it('cinturón legacy: si ya existe reposición en Kardex (posterior a la orden) no vuelve a reponer', async () => {
+    const createdAt = '2026-01-01T00:00:00.000Z';
+    const { req, payload, movementsModel } = setup({
+      previousReversal: { id: 'mv-old' },
+      findByID: async ({ collection }: any) =>
+        collection === 'ordenes'
+          ? { number: 'ORD-7', createdAt, products: [{ product: 'p1', quantity: '2' }] }
+          : { isCombo: false },
+    });
+    await beforeDelete({ id: 'o7', req });
+    // Acotado por fecha: los números de orden se reutilizan tras eliminaciones
+    expect(movementsModel.findOne).toHaveBeenCalledWith({
+      type: 'in',
+      concept: 'cancellation',
+      referenceDocument: { $in: ['Anulación Orden: ORD-7', 'Eliminación Orden: ORD-7'] },
+      createdAt: { $gte: new Date(createdAt) },
+    });
+    expect(payload.create).not.toHaveBeenCalled();
+  });
+
+  it('si la eliminación falla tras reclamar el lock, lo libera para reintento', async () => {
+    const { req, ordersModel, movementsModel } = setup({
+      findByID: async ({ collection }: any) =>
+        collection === 'ordenes'
+          ? { number: 'ORD-8', products: [{ product: 'p1', quantity: '2' }] }
+          : { isCombo: false },
+    });
+    movementsModel.findOne.mockRejectedValue(new Error('kardex caído')); // falla DESPUÉS del claim
+    await expect(beforeDelete({ id: 'o8', req })).rejects.toThrow(/No se pudo eliminar la orden/);
+    expect(ordersModel.updateOne).toHaveBeenCalledWith({ _id: 'o8' }, { $set: { inventoryReverted: false } });
+  });
+
+  it('si falla ANTES de reclamar el lock, NO lo libera (no pisa un flag ajeno)', async () => {
+    const { req, ordersModel } = setup({
+      findByID: async () => {
+        throw new Error('order fail');
+      },
+    });
+    await expect(beforeDelete({ id: 'o9', req })).rejects.toThrow(/No se pudo eliminar la orden/);
+    expect(ordersModel.updateOne).not.toHaveBeenCalled();
+  });
+
+  it('si además falla el unlock, igual propaga el error original (delete y anulación)', async () => {
+    // beforeDelete: falla tras el claim y el unlock también falla
+    const del = setup({
+      findByID: async ({ collection }: any) =>
+        collection === 'ordenes'
+          ? { number: 'ORD-10', products: [{ product: 'p1', quantity: '2' }] }
+          : { isCombo: false },
+    });
+    del.movementsModel.findOne.mockRejectedValue(new Error('kardex caído'));
+    del.ordersModel.updateOne.mockRejectedValue(new Error('unlock caído'));
+    await expect(beforeDelete({ id: 'o10', req: del.req })).rejects.toThrow(/No se pudo eliminar la orden/);
+
+    // anulación: reversión falla y el unlock también
+    const cancel = setup({
+      findByID: async ({ collection }: any) =>
+        collection === 'status-orders' ? { name: 'Anulada' } : { isCombo: false },
+      find: async () => ({ docs: [] }),
+      create: async ({ collection }: any) => {
+        if (collection === 'inventory-movements') throw new Error('rev fail');
+        return { id: 'x' };
+      },
+    });
+    cancel.ordersModel.updateOne.mockRejectedValue(new Error('unlock caído'));
+    await expect(
+      afterChange({
+        doc: { id: 'o11', status: 's2', products: [{ product: 'p1', quantity: 1 }] },
+        previousDoc: { status: 's1' },
+        operation: 'update',
+        req: cancel.req,
+      })
+    ).rejects.toThrow(/Error revirtiendo inventario/);
+  });
+
+  it('campo inventoryReverted no es editable ni creable por el cliente', () => {
+    const field = (Orders as any).fields.find((f: any) => f.name === 'inventoryReverted');
+    expect(field.access.update()).toBe(false);
+    expect(field.access.create()).toBe(false);
   });
 });
 

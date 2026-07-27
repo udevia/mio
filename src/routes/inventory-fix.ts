@@ -1,8 +1,19 @@
 import express, { Request, Response } from 'express';
 import payload from 'payload';
 import { logAudit } from '../hooks/audit';
+import { reconcileAll } from '../services/inventory-reconciliation';
 
 const router = express.Router();
+
+// Defensa en profundidad: el server monta este router con requirePermission
+// ("inventory","update"), pero si alguien lo montara sin ese gate, ningún
+// anónimo debe poder reescribir el ledger.
+router.use((req: any, res: Response, next: any) => {
+  if (!(req as any).user) {
+    return res.status(403).json({ error: 'Acceso denegado.' });
+  }
+  return next();
+});
 
 const round4 = (val: any) => {
   const num = Number(val);
@@ -46,101 +57,11 @@ router.get('/product/:id', async (req: Request, res: Response) => {
 // Escaneo global: detecta discrepancias matemáticas entre el stock del producto
 // maestro y el último valor del Kardex, así como saltos de secuencia.
 // =============================================================================
-router.get('/scan', async (req: Request, res: Response) => {
+router.get('/scan', async (_req: Request, res: Response) => {
   try {
-    const productsResult = await payload.find({
-      collection: 'productos',
-      limit: 10000,
-      depth: 0,
-    });
-
-    const inconsistencies: any[] = [];
-
-    for (const product of productsResult.docs as any[]) {
-      const productId = product.id;
-
-      // Traer los movimientos ordenados cronológicamente
-      const movResult = await payload.find({
-        collection: 'inventory-movements',
-        where: { product: { equals: productId } },
-        limit: 10000,
-        sort: 'createdAt',
-        depth: 0,
-      });
-
-      const movements = movResult.docs as any[];
-
-      // Reconstruir saldos por almacén
-      let runMain = 0;
-      let runReception = 0;
-      let runShowroom = 0;
-      let runDamaged = 0;
-      let runGlobal = 0;
-      
-      let prevSeq = 0;
-      let hasFracture = false;
-      let fractureDetails: any = null;
-
-      for (const mov of movements) {
-        const qty = Number(mov.quantity) || 0;
-        const delta = mov.type === 'in' ? Math.abs(qty) : -Math.abs(qty);
-        const wh = mov.warehouse || 'MAIN';
-
-        // Acumular en el almacén correspondiente
-        if (wh === 'MAIN') runMain = round4(runMain + delta);
-        else if (wh === 'RECEPTION') runReception = round4(runReception + delta);
-        else if (wh === 'SHOWROOM') runShowroom = round4(runShowroom + delta);
-        else if (wh === 'DAMAGED') runDamaged = round4(runDamaged + delta);
-        
-        runGlobal = round4(runGlobal + delta);
-
-        // Detectar saltos de secuencia
-        const seq = Number(mov.sequenceNumber) || 0;
-        if (prevSeq > 0 && seq > 0 && seq !== prevSeq + 1) {
-          hasFracture = true;
-          fractureDetails = { at: mov.createdAt, gap: seq - prevSeq - 1 };
-        }
-        prevSeq = seq;
-      }
-
-      // Comparar contra campos maestros del producto
-      const diffs: string[] = [];
-      if (runMain !== round4(product.stockMain || 0)) diffs.push(`Sala: ${product.stockMain} != ${runMain}`);
-      if (runReception !== round4(product.stockReception || 0)) diffs.push(`Rec: ${product.stockReception} != ${runReception}`);
-      if (runShowroom !== round4(product.stockShowroom || 0)) diffs.push(`Show: ${product.stockShowroom} != ${runShowroom}`);
-      if (runDamaged !== round4(product.stockDamaged || 0)) diffs.push(`Dañ: ${product.stockDamaged} != ${runDamaged}`);
-      if (runGlobal !== round4(product.quantity || 0)) diffs.push(`Global: ${product.quantity} != ${runGlobal}`);
-
-      if (diffs.length > 0 || hasFracture) {
-        inconsistencies.push({
-          id: productId,
-          title: product.title,
-          sku: product.sku,
-          type: hasFracture ? 'FRACTURA' : 'WAREHOUSE_MISMATCH',
-          details: diffs.join(' | '),
-          masterData: {
-            main: product.stockMain,
-            rec: product.stockReception,
-            show: product.stockShowroom,
-            dam: product.stockDamaged,
-            total: product.quantity
-          },
-          kardexData: {
-            main: runMain,
-            rec: runReception,
-            show: runShowroom,
-            dam: runDamaged,
-            total: runGlobal
-          },
-          fractureDetails: hasFracture ? fractureDetails : null,
-        });
-      }
-    }
-
-    return res.json({
-      count: inconsistencies.length,
-      inconsistencies,
-    });
+    // Reconciliación en lote (3 consultas) — ver services/inventory-reconciliation.
+    const { count, scanned, inconsistencies } = await reconcileAll(payload as any);
+    return res.json({ count, scanned, inconsistencies });
   } catch (error: any) {
     console.error(`[inventory-fix/scan] Error:`, error);
     return res.status(500).json({ error: `Error en escaneo: ${error.message}` });
@@ -374,6 +295,16 @@ router.get('/rebuild-kardex', async (req: Request, res: Response) => {
         summary.errors.push(`${prod.id}: ${err.message}`);
       }
     }
+
+    // Auditoría: reconstrucción global del ledger con Mongo crudo (bypass de hooks).
+    // Era el único endpoint mutador sin rastro.
+    logAudit({
+      collectionSlug: 'productos',
+      operation: 'update',
+      req,
+      changes: { rebuildKardex: { after: `${summary.fixed}/${summary.totalProducts} productos reconstruidos, ${summary.errors.length} errores` } },
+      sourceOverride: 'raw_mongo',
+    });
 
     return res.json({ success: true, summary });
   } catch (error: any) {

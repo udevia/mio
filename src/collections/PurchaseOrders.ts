@@ -1,6 +1,7 @@
 import { CollectionConfig } from 'payload/types';
 import PrintOCButton from '../components/PrintOCButton';
 import { crudAccess } from '../access';
+import { nextSequence } from '../services/sequence';
 
 const round2 = (val: any) => {
   const num = Number(val);
@@ -47,27 +48,12 @@ const PurchaseOrders: CollectionConfig = {
       async ({ data, req, operation }) => {
         if (!data) return data;
         
-        // F6b-01: Autogenerar número de orden de forma secuencial
+        // F6b-01: Autogenerar número de OC con contador atómico. Antes era "buscar
+        // últimas 200 + max + 1", que colisiona bajo concurrencia Y con el bulk-po del
+        // sugerido (otra fuente que generaba OC-XXXX aparte). Clave compartida
+        // 'purchase-orders' → una sola secuencia para ambas fuentes.
         if (operation === 'create' && !data.poNumber) {
-           // Traemos los últimos 100 registros para encontrar el mayor número OC- real
-           const recentPOs = await req.payload.find({
-             collection: 'purchase-orders',
-             sort: '-createdAt',
-             limit: 200,
-           });
-           
-           let maxNum = 0;
-           for (const po of recentPOs.docs) {
-              if (po.poNumber && typeof po.poNumber === 'string' && po.poNumber.startsWith('OC-')) {
-                 const num = parseInt(po.poNumber.replace('OC-', ''), 10);
-                 if (!isNaN(num) && num > maxNum) {
-                    maxNum = num;
-                 }
-              }
-           }
-           
-           const nextNum = maxNum + 1;
-           data.poNumber = `OC-${String(nextNum).padStart(4, '0')}`;
+           data.poNumber = await nextSequence(req.payload, 'purchase-orders', { prefix: 'OC', pad: 4 });
         }
         
         // Validar que el proveedor exista

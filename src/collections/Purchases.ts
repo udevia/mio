@@ -4,6 +4,15 @@ import { logAudit } from '../hooks/audit';
 import PrintPurchaseButton from '../components/PrintPurchaseButton';
 import PriceUtilitySync from '../components/PriceUtilitySync';
 import { crudAccess } from '../access';
+import {
+  inventoryIntegrityFields,
+  claimInventoryReversal,
+  releaseInventoryReversal,
+  restoreStatusRaw,
+  assertDocumentLifecycle,
+  assertDeletableInventoryDoc,
+  relId,
+} from './inventory-doc-integrity';
 
 // Construye el update de producto. Sin campos addToSet devuelve el $set clásico.
 // Con addToSet usa un PIPELINE de agregación que NORMALIZA el campo a array antes de
@@ -84,7 +93,40 @@ const Purchases: CollectionConfig = {
   access: crudAccess('purchasing'),
   hooks: {
     beforeChange: [
-      async ({ data, req, originalDoc }) => {
+      async ({ data, req, originalDoc, operation }) => {
+        // Ciclo de vida: nunca completed→draft, cancelado congelado, ítems intocables
+        // tras completar (el toggle completed→draft→completed duplicaba el Kardex).
+        assertDocumentLifecycle({
+          data,
+          originalDoc,
+          operation,
+          serializeItem: (i: any) => `${relId(i.product)}-${i.quantity}`,
+          frozenFields: ['warehouse'],
+        });
+
+        // GUARD DE ANULACIÓN: al pasar completed→cancelled, validar que el almacén
+        // destino aún tenga la mercancía ANTES de commitear. Si ya se vendió/movió,
+        // el reverso fallaría a mitad; bloquear aquí da error limpio sin tocar stock.
+        if (originalDoc?.status === 'completed' && data.status === 'cancelled' && Array.isArray(originalDoc.items)) {
+          const productModel = (req.payload as any).collections['productos'].Model;
+          const targetField: Record<string, string> = { MAIN: 'stockMain', RECEPTION: 'stockReception', SHOWROOM: 'stockShowroom', DAMAGED: 'stockDamaged' };
+          const field = targetField[originalDoc.warehouse || 'MAIN'] || 'stockMain';
+          const needByProduct: Record<string, number> = {};
+          for (const item of originalDoc.items) {
+            const qty = Number(item.quantity) || 0;
+            if (qty <= 0) continue;
+            const pid = relId(item.product);
+            if (pid) needByProduct[pid] = (needByProduct[pid] || 0) + qty;
+          }
+          for (const [pid, need] of Object.entries(needByProduct)) {
+            const prod = await productModel.findById(pid);
+            const available = Number(prod?.[field]) || 0;
+            if (available < need) {
+              throw new Error(`No se puede anular la compra: el producto "${prod?.title || pid}" ya no tiene ${need} unidades en ${originalDoc.warehouse || 'MAIN'} (disponible ${available}). Probablemente ya se vendió; regularice el inventario antes de anular.`);
+            }
+          }
+        }
+
         // F3-01: Idempotencia - No permitir doble importación
         if (data.receptionSource) {
            const rcId = typeof data.receptionSource === 'object' ? data.receptionSource.id : data.receptionSource;
@@ -430,6 +472,102 @@ const Purchases: CollectionConfig = {
             throw fatalErr;
           }
         }
+
+        // ANULACIÓN: completed → cancelled revierte el Kardex una sola vez.
+        // Por cada ítem: (1) 'in' de vuelta a RECEPTION si venía de recepción — se crea
+        // PRIMERO para que el motor localice el OUT original ("Facturación OC: X") y
+        // restaure sus lotes exactos; (2) 'out' del almacén destino sobre el lote que
+        // ingresó la compra. La CxP asociada NO se toca automáticamente (puede tener
+        // pagos aplicados): se reporta para gestión manual.
+        if (doc.status === 'cancelled' && previousDoc?.status === 'completed' && doc.items) {
+          const claimed = await claimInventoryReversal(req, 'compras', doc.id);
+          if (!claimed) {
+            console.warn(`[Purchases] Compra ${doc.invoiceNumber || doc.id} ya fue revertida. Se omite.`);
+            return;
+          }
+          try {
+            const lotsModel = (req.payload as any).collections['inventory-lots'].Model;
+            const userRef = req.user ? { relationTo: req.user.collection || 'users', value: req.user.id } : null;
+            const targetWarehouse = doc.warehouse || 'MAIN';
+
+            for (const item of doc.items) {
+              const qty = Number(item.quantity) || 0;
+              if (qty <= 0) continue;
+              const productId = relId(item.product);
+              if (!productId) continue;
+
+              if (doc.receptionSource) {
+                await req.payload.create({
+                  collection: 'inventory-movements',
+                  req,
+                  data: {
+                    product: productId,
+                    type: 'in',
+                    warehouse: 'RECEPTION',
+                    concept: 'cancellation',
+                    quantity: qty,
+                    referenceDocument: `Anulación Compra: ${doc.invoiceNumber || doc.id}`,
+                    user: userRef,
+                    notes: `Reversión a Recepción por anulación de la compra ${doc.invoiceNumber || doc.id}.`,
+                  }
+                });
+              }
+
+              let lotId: any = undefined;
+              if (item.lotNumber) {
+                const lotDoc = await lotsModel.findOne({ product: productId, lotNumber: item.lotNumber, warehouse: targetWarehouse });
+                lotId = lotDoc?._id?.toString();
+              }
+              await req.payload.create({
+                collection: 'inventory-movements',
+                req,
+                data: {
+                  product: productId,
+                  type: 'out',
+                  warehouse: targetWarehouse,
+                  concept: 'cancellation',
+                  quantity: qty,
+                  lot: lotId,
+                  referenceDocument: `Anulación Compra: ${doc.invoiceNumber || doc.id}`,
+                  user: userRef,
+                  notes: `Descargo de ${targetWarehouse} por anulación de la compra ${doc.invoiceNumber || doc.id}.`,
+                }
+              });
+            }
+            // CxP asociada: si no tiene pagos aplicados, anularla (sale del pasivo);
+            // si los tiene, no se puede autorreversar → se deja abierta y se avisa.
+            try {
+              const cxpRes = await req.payload.find({ collection: 'cxp', where: { purchase: { equals: doc.id } }, limit: 1, overrideAccess: true });
+              const cxpDoc = cxpRes.docs[0];
+              if (cxpDoc && cxpDoc.status !== 'cancelled') {
+                const totalAmount = Number(cxpDoc.totalAmount) || 0;
+                const pending = Number(cxpDoc.pendingBalance) || 0;
+                const sinPagos = pending >= totalAmount; // nada abonado aún
+                if (sinPagos) {
+                  await req.payload.update({
+                    collection: 'cxp', id: cxpDoc.id, overrideAccess: true,
+                    data: { status: 'cancelled', pendingBalance: 0 },
+                  });
+                  console.log(`[Purchases] CxP ${cxpDoc.id} anulada junto con la compra ${doc.invoiceNumber || doc.id}.`);
+                } else {
+                  console.warn(`[Purchases] CxP ${cxpDoc.id} de la compra ${doc.invoiceNumber || doc.id} tiene pagos aplicados; NO se anuló automáticamente. Requiere revisión contable (nota de crédito / devolución).`);
+                }
+              }
+            } catch (cxpErr) {
+              console.error(`[Purchases] No se pudo procesar la CxP de la compra anulada ${doc.invoiceNumber || doc.id}:`, cxpErr);
+            }
+          } catch (err: any) {
+            await releaseInventoryReversal(req, 'compras', doc.id);
+            await restoreStatusRaw(req, 'compras', doc.id, 'completed');
+            console.error(`[Purchases] CRÍTICO: Error revirtiendo la compra ${doc.invoiceNumber || doc.id}:`, err);
+            throw new Error(`No se pudo anular la compra: ${err.message || 'Desconocido'}`);
+          }
+        }
+      }
+    ],
+    beforeDelete: [
+      async ({ req, id }) => {
+        await assertDeletableInventoryDoc(req, 'compras', id, 'una compra');
       }
     ]
   },
@@ -494,12 +632,14 @@ const Purchases: CollectionConfig = {
       options: [
         { label: 'Borrador', value: 'draft' },
         { label: 'Completada', value: 'completed' },
+        { label: 'Cancelada (Revierte Kardex)', value: 'cancelled' },
       ],
       admin: {
         position: 'sidebar',
-        description: 'Al marcar como Completada, se generarán los movimientos de inventario automáticamente. Esta acción no se puede deshacer de forma automática.',
+        description: 'Al marcar como Completada, se generarán los movimientos de inventario automáticamente. Para deshacer, use el estado Cancelada (genera los movimientos inversos).',
       }
     },
+    ...inventoryIntegrityFields,
     {
       name: 'dueDate',
       type: 'date',

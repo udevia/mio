@@ -1,11 +1,11 @@
 import { CollectionConfig } from "payload/types";
-import { crudAccess, publicAccess, publicReadOrCan } from "../access";
+import { crudAccess, publicAccess, ownReadOrStaff } from "../access";
 
 const Invoices: CollectionConfig = {
   slug: "invoices",
   labels: { singular: "Dato de facturacion", plural: "Datos de facturacion" },
   // Lectura y creación públicas: el checkout de invitados crea datos de facturación.
-  access: crudAccess("sales", { read: publicReadOrCan("sales"), create: publicAccess }),
+  access: crudAccess("sales", { read: ownReadOrStaff("sales", "user"), create: publicAccess }),
   admin: {
     useAsTitle: "name",
   },

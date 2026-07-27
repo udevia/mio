@@ -3,6 +3,77 @@ import { CollectionConfig } from 'payload/types';
 import ItemsHeader from '../components/ItemsHeader';
 import PrintReceptionButton from '../components/PrintReceptionButton';
 import { crudAccess } from '../access';
+import {
+  inventoryIntegrityFields,
+  claimInventoryProcessing,
+  releaseInventoryProcessing,
+  claimInventoryReversal,
+  releaseInventoryReversal,
+  restoreStatusRaw,
+  assertDocumentLifecycle,
+  assertDeletableInventoryDoc,
+  relId,
+} from './inventory-doc-integrity';
+
+// Aplica el delta de cantidades recibidas sobre las OC vinculadas (+1 recepción, -1 anulación).
+// Recalcula receivedQuantity/pendingQuantity por ítem y el status general de la OC.
+async function applyReceivedDeltaToPurchaseOrders(req: any, poUpdates: Record<string, Record<string, number>>, sign: 1 | -1, reason: string) {
+  for (const poId of Object.keys(poUpdates)) {
+    const poDoc = await req.payload.findByID({ collection: 'purchase-orders', id: poId, depth: 0 });
+    if (!poDoc || !poDoc.items) continue;
+
+    const newItems = poDoc.items.map((poItem: any) => {
+      const pId = relId(poItem.product);
+      const deltaQty = (poUpdates[poId][pId] || 0) * sign;
+
+      const rcv = Math.max(0, (Number(poItem.receivedQuantity) || 0) + deltaQty);
+      const pend = Math.max(0, (Number(poItem.quantity) || 0) - rcv);
+
+      return { ...poItem, receivedQuantity: rcv, pendingQuantity: pend };
+    });
+
+    // Computar nuevo status general de la PO
+    const totalPending = newItems.reduce((acc: number, item: any) => acc + (Number(item.pendingQuantity) || 0), 0);
+    const totalOriginal = newItems.reduce((acc: number, item: any) => acc + (Number(item.quantity) || 0), 0);
+
+    let currentStatus = poDoc.status;
+    if (totalPending <= 0) {
+      currentStatus = 'completed';
+    } else if (totalPending < totalOriginal) {
+      currentStatus = 'partial';
+    } else if (sign === -1) {
+      // Anulación que devolvió todo a pendiente: la OC vuelve a estar en espera de mercancía.
+      currentStatus = 'sent';
+    }
+
+    await req.payload.update({
+      collection: 'purchase-orders',
+      id: poId,
+      overrideAccess: true,
+      data: {
+        items: newItems,
+        status: currentStatus,
+        reasonForChange: reason,
+      }
+    });
+  }
+}
+
+// Agrupa las cantidades recibidas por OC → producto (estructura que consume el delta).
+function buildPoUpdates(items: any[]): Record<string, Record<string, number>> {
+  const poUpdates: Record<string, Record<string, number>> = {};
+  for (const item of items || []) {
+    const qty = Number(item.quantityReceived) || 0;
+    if (qty <= 0) continue;
+    const poId = relId(item.sourcePurchaseOrder);
+    const productId = relId(item.product);
+    if (poId && productId) {
+      if (!poUpdates[poId]) poUpdates[poId] = {};
+      poUpdates[poId][productId] = (poUpdates[poId][productId] || 0) + qty;
+    }
+  }
+  return poUpdates;
+}
 
 const Receptions: CollectionConfig = {
   slug: 'receptions',
@@ -18,12 +89,32 @@ const Receptions: CollectionConfig = {
   hooks: {
     beforeChange: [
       async ({ data, req, operation, originalDoc }) => {
-        // F2-02: Idempotencia - No permitir alterar items de una recepción ya completada
-        if (operation === 'update' && originalDoc?.status === 'completed' && data.status === 'completed') {
-          const originalCheck = (originalDoc.items || []).map((i: any) => `${i.product?.id || i.product}-${i.quantityReceived}`).join('|');
-          const newCheck = (data.items || []).map((i: any) => `${i.product?.id || i.product}-${i.quantityReceived}`).join('|');
-          if (originalCheck !== newCheck) {
-            throw new Error('No se pueden modificar los ítems o cantidades de una recepción que ya está Completada.');
+        // F2-02 generalizado: ciclo de vida del documento. Nunca completed→draft
+        // (el toggle re-disparaba el cargo completo), cancelado congelado, ítems
+        // intocables tras aplicar inventario.
+        assertDocumentLifecycle({
+          data,
+          originalDoc,
+          operation,
+          serializeItem: (i: any) => `${relId(i.product)}-${i.quantityReceived}`,
+        });
+
+        // GUARD DE ANULACIÓN: al pasar completed→cancelled, validar que la mercancía
+        // siga en RECEPTION (su lote) ANTES de que Payload commitee. Si ya pasó a Sala
+        // por una compra facturada, el reverso fallaría a mitad y dejaría el documento
+        // atascado; bloquearlo aquí da un error limpio y no toca inventario.
+        if (operation === 'update' && originalDoc?.status === 'completed' && data.status === 'cancelled' && Array.isArray(originalDoc.items)) {
+          const lotsModel = (req.payload as any).collections['inventory-lots'].Model;
+          for (const item of originalDoc.items) {
+            const qty = Number(item.quantityReceived) || 0;
+            if (qty <= 0) continue;
+            const productId = relId(item.product);
+            if (!productId || !item.lotNumber) continue;
+            const lot = await lotsModel.findOne({ product: productId, lotNumber: item.lotNumber, warehouse: 'RECEPTION' });
+            const available = Number(lot?.quantity) || 0;
+            if (available < qty) {
+              throw new Error(`No se puede anular la recepción: la mercancía del lote "${item.lotNumber}" ya no está en Recepción (disponible ${available}, se requieren ${qty}). Probablemente ya fue facturada a Sala; anule primero la compra asociada.`);
+            }
           }
         }
 
@@ -82,95 +173,163 @@ const Receptions: CollectionConfig = {
       async ({ doc, previousDoc, req }) => {
         const isNowCompleted = doc.status === 'completed';
         const wasCompleted = previousDoc?.status === 'completed';
+        const userRef = req.user ? { relationTo: req.user.collection, value: req.user.id } : undefined;
 
         if (isNowCompleted && !wasCompleted && doc.items) {
+          // Lock atómico: una recepción aplica inventario exactamente una vez.
+          const claimed = await claimInventoryProcessing(req, 'receptions', doc.id);
+          if (!claimed) {
+            console.warn(`[Receptions] Recepción ${doc.receptionNumber} ya aplicó inventario. Se omite re-proceso.`);
+            return;
+          }
+
           console.log(`[Receptions] Procesando Recepción ${doc.receptionNumber}...`);
-          for (const item of doc.items) {
-            const qty = Number(item.quantityReceived) || 0;
-            if (qty <= 0) continue;
-            const productId = typeof item.product === 'object' ? item.product.id : item.product;
-            if (!productId) continue;
+          // Compensación best-effort: si algo falla a mitad (movimiento N o el descuento
+          // de la OC), se revierte lo aplicado, se libera el lock y la recepción vuelve
+          // a 'draft'. Antes el error de la OC se tragaba: stock cargado con OC intacta
+          // = re-recepción posible (doble entrada).
+          const compensations: Array<{ product: any; quantity: number; lotNumber?: string }> = [];
+          try {
+            for (const item of doc.items) {
+              const qty = Number(item.quantityReceived) || 0;
+              if (qty <= 0) continue;
+              const productId = relId(item.product);
+              if (!productId) continue;
 
-            await req.payload.create({
-              collection: 'inventory-movements',
-              overrideAccess: true, // Crucial: Permite que el sistema escriba en el Kardex aunque el usuario tenga bloqueado el acceso manual
-              req,
-              data: {
-                product: productId,
-                type: 'in',
-                concept: 'reception',
-                warehouse: 'RECEPTION',
-                quantity: qty,
-                referenceDocument: `Recepcion: ${doc.receptionNumber}`,
-                lotNumber: item.lotNumber,
-                expiryDate: item.expiryDate,
-                user: req.user ? { relationTo: req.user.collection, value: req.user.id } : undefined
-              }
-            });
-          }
-
-          // ===== ACTUALIZAR ÓRDENES DE COMPRA (Restar Pendientes) =====
-          const poUpdates: Record<string, Record<string, number>> = {};
-          for (const item of doc.items) {
-            const qty = Number(item.quantityReceived) || 0;
-            if (qty <= 0) continue;
-            
-            // sourcePurchaseOrder puede ser string o un objeto poblado
-            const poId = item.sourcePurchaseOrder && typeof item.sourcePurchaseOrder === 'object' 
-              ? item.sourcePurchaseOrder.id 
-              : item.sourcePurchaseOrder;
-              
-            const productId = item.product && typeof item.product === 'object' ? item.product.id : item.product;
-            
-            if (poId && productId) {
-              if (!poUpdates[poId]) poUpdates[poId] = {};
-              poUpdates[poId][productId] = (poUpdates[poId][productId] || 0) + qty;
-            }
-          }
-
-          // Ejecutar actualizaciones en PurchaseOrders
-          for (const poId of Object.keys(poUpdates)) {
-            try {
-              const poDoc = await req.payload.findByID({ collection: 'purchase-orders', id: poId, depth: 0 });
-              if (poDoc && poDoc.items) {
-                let currentStatus = poDoc.status;
-                const newItems = poDoc.items.map((poItem: any) => {
-                  const pId = typeof poItem.product === 'object' ? poItem.product.id : poItem.product;
-                  const receivedInThisChunk = poUpdates[poId][pId] || 0;
-                  
-                  const rcv = (Number(poItem.receivedQuantity) || 0) + receivedInThisChunk;
-                  const pend = Math.max(0, (Number(poItem.quantity) || 0) - rcv);
-                  
-                  return { ...poItem, receivedQuantity: rcv, pendingQuantity: pend };
-                });
-
-                // Computar nuevo status general de la PO
-                const totalPending = newItems.reduce((acc: number, item: any) => acc + (Number(item.pendingQuantity) || 0), 0);
-                const totalOriginal = newItems.reduce((acc: number, item: any) => acc + (Number(item.quantity) || 0), 0);
-                
-                if (totalPending <= 0) {
-                  currentStatus = 'completed';
-                } else if (totalPending < totalOriginal) {
-                  currentStatus = 'partial';
+              await req.payload.create({
+                collection: 'inventory-movements',
+                overrideAccess: true, // Crucial: Permite que el sistema escriba en el Kardex aunque el usuario tenga bloqueado el acceso manual
+                req,
+                data: {
+                  product: productId,
+                  type: 'in',
+                  concept: 'reception',
+                  warehouse: 'RECEPTION',
+                  quantity: qty,
+                  referenceDocument: `Recepcion: ${doc.receptionNumber}`,
+                  lotNumber: item.lotNumber,
+                  expiryDate: item.expiryDate,
+                  user: userRef
                 }
+              });
+              compensations.push({ product: productId, quantity: qty, lotNumber: item.lotNumber });
+            }
 
-                await req.payload.update({
-                  collection: 'purchase-orders',
-                  id: poId,
+            // ===== ACTUALIZAR ÓRDENES DE COMPRA (Restar Pendientes) =====
+            await applyReceivedDeltaToPurchaseOrders(
+              req,
+              buildPoUpdates(doc.items),
+              1,
+              `Sistema: Descuento Automático por Cierre de Recepción ${doc.receptionNumber}`
+            );
+          } catch (fatalErr: any) {
+            console.error(`[Receptions] CRÍTICO: Fallo aplicando la recepción ${doc.receptionNumber}. Compensando...`, fatalErr);
+            const lotsModel = (req.payload as any).collections['inventory-lots'].Model;
+            for (const comp of compensations.reverse()) {
+              try {
+                // Descargar del lote exacto que creó la entrada (si lo hubo).
+                let lotId: any = undefined;
+                if (comp.lotNumber) {
+                  const lotDoc = await lotsModel.findOne({ product: comp.product, lotNumber: comp.lotNumber, warehouse: 'RECEPTION' });
+                  lotId = lotDoc?._id?.toString();
+                }
+                await req.payload.create({
+                  collection: 'inventory-movements',
                   overrideAccess: true,
+                  req,
                   data: {
-                    items: newItems,
-                    status: currentStatus,
-                    reasonForChange: `Sistema: Descuento Automático por Cierre de Recepción ${doc.receptionNumber}`
+                    product: comp.product,
+                    type: 'out',
+                    concept: 'cancellation',
+                    warehouse: 'RECEPTION',
+                    quantity: comp.quantity,
+                    lot: lotId,
+                    referenceDocument: `Reverso Recepcion (fallo): ${doc.receptionNumber}`,
+                    user: userRef,
+                    notes: `Compensación automática por fallo al procesar la recepción ${doc.receptionNumber}.`,
                   }
                 });
-                console.log(`[Receptions] O.C. ${poId} saldada parcialmente/totalmente.`);
+              } catch (compErr) {
+                console.error('[Receptions] No se pudo compensar un movimiento:', compErr);
               }
-            } catch (err) {
-              console.error(`Error actualizando pendientes de la OC ${poId}`, err);
             }
+            await releaseInventoryProcessing(req, 'receptions', doc.id);
+            try {
+              await (req.payload as any).collections['receptions'].Model.updateOne(
+                { _id: doc.id },
+                { $set: { status: 'draft' } }
+              );
+              console.error(`[Receptions] Recepción ${doc.receptionNumber} devuelta a 'draft' tras fallo.`);
+            } catch (revertErr) {
+              console.error(`[Receptions] No se pudo devolver la recepción ${doc.receptionNumber} a 'draft':`, revertErr);
+            }
+            throw fatalErr;
           }
         }
+
+        // ANULACIÓN: completed → cancelled revierte stock y restaura pendientes de las OC.
+        if (doc.status === 'cancelled' && previousDoc?.status === 'completed' && doc.items) {
+          const claimed = await claimInventoryReversal(req, 'receptions', doc.id);
+          if (!claimed) {
+            console.warn(`[Receptions] Recepción ${doc.receptionNumber} ya fue revertida. Se omite.`);
+            return;
+          }
+          try {
+            const lotsModel = (req.payload as any).collections['inventory-lots'].Model;
+            for (const item of doc.items) {
+              const qty = Number(item.quantityReceived) || 0;
+              if (qty <= 0) continue;
+              const productId = relId(item.product);
+              if (!productId) continue;
+
+              // Descargar del lote exacto que ingresó esta recepción (si lo hubo).
+              // Si la mercancía ya pasó a Sala (compra facturada), el guard atómico de
+              // RECEPTION lanza "Stock insuficiente" y la anulación se bloquea: correcto.
+              let lotId: any = undefined;
+              if (item.lotNumber) {
+                const lotDoc = await lotsModel.findOne({ product: productId, lotNumber: item.lotNumber, warehouse: 'RECEPTION' });
+                lotId = lotDoc?._id?.toString();
+              }
+              await req.payload.create({
+                collection: 'inventory-movements',
+                overrideAccess: true,
+                req,
+                data: {
+                  product: productId,
+                  type: 'out',
+                  concept: 'cancellation',
+                  warehouse: 'RECEPTION',
+                  quantity: qty,
+                  lot: lotId,
+                  referenceDocument: `Anulación Recepcion: ${doc.receptionNumber}`,
+                  user: userRef,
+                  notes: `Reversión por anulación de la recepción ${doc.receptionNumber}.`,
+                }
+              });
+            }
+
+            // Restaurar pendientes en las OC (inverso exacto del cierre).
+            await applyReceivedDeltaToPurchaseOrders(
+              req,
+              buildPoUpdates(doc.items),
+              -1,
+              `Sistema: Reverso por Anulación de Recepción ${doc.receptionNumber}`
+            );
+          } catch (err: any) {
+            await releaseInventoryReversal(req, 'receptions', doc.id);
+            // Payload ya commiteó 'cancelled'; devolverlo a 'completed' evita dejar la
+            // recepción congelada con el reverso a medias (la validación de beforeChange
+            // ya cubre el caso común; esto protege fallos inesperados de Mongo).
+            await restoreStatusRaw(req, 'receptions', doc.id, 'completed');
+            console.error(`[Receptions] CRÍTICO: Error revirtiendo la recepción ${doc.receptionNumber}:`, err);
+            throw new Error(`No se pudo anular la recepción: ${err.message || 'Desconocido'}`);
+          }
+        }
+      }
+    ],
+    beforeDelete: [
+      async ({ req, id }) => {
+        await assertDeletableInventoryDoc(req, 'receptions', id, 'una recepción');
       }
     ]
   },
@@ -243,6 +402,7 @@ const Receptions: CollectionConfig = {
       label: 'Observaciones',
       type: 'textarea',
     },
+    ...inventoryIntegrityFields,
     {
       name: 'items',
       label: 'Artículos de la Recepción',

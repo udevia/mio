@@ -1,6 +1,6 @@
 import { CollectionConfig } from "payload/types";
 import payload from "payload";
-import { crudAccess, publicAccess, publicReadOrCan } from "../access";
+import { crudAccess, publicAccess } from "../access";
 
 // Hook: al crear un cupón de referido, generar código único automáticamente
 const beforeChangeCouponHook = async ({ data, operation }: any) => {
@@ -13,7 +13,10 @@ const beforeChangeCouponHook = async ({ data, operation }: any) => {
 
 const Coupons: CollectionConfig = {
   slug: "cupones",
-  access: crudAccess("sales", { read: publicReadOrCan("sales") }),
+  // Lectura solo backoffice (matriz de rol). El storefront valida cupones por
+  // POST /api/coupons/validate (overrideAccess), no leyendo la colección; antes
+  // publicReadOrCan permitía enumerar todos los códigos.
+  access: crudAccess("sales"),
   admin: {
     useAsTitle: "code",
     defaultColumns: ["code", "type", "value", "usedCount", "isActive", "expiresAt"],

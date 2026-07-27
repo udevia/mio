@@ -145,6 +145,13 @@ const InventoryMovements: CollectionConfig = {
           if (!productData.allowDecimals && !Number.isInteger(moveQty)) {
             throw new Error(`El producto "${productData.title}" no permite cantidades con decimales.`);
           }
+
+          // Validar notas obligatorias para ajustes ANTES de mutar producto/lotes:
+          // si esta validación corre después (como antes), un rechazo deja el stock
+          // ya modificado sin movimiento persistido (estado parcial sin rastro).
+          if (['shrinkage', 'manual_adjustment', 'internal_consumption', 'increase_adjustment', 'decrease_adjustment', 'initial_balance'].includes(data.concept) && !data.notes) {
+            throw new Error('Debe proporcionar una justificación (notas) para los ajustes manuales y mermas.');
+          }
           // --------------------------------------------------------
 
           // Mapear el almacén del Kardex al campo real en la DB del producto
@@ -207,16 +214,30 @@ const InventoryMovements: CollectionConfig = {
           if (data.type === 'in' && lotNumber) {
             console.log(`[Kardex] Registrando entrada en LOTE: ${lotNumber} para el producto ${productId}`);
             const lotDoc = await lotsModel.findOneAndUpdate(
-              { 
-                product: productId, 
-                lotNumber: lotNumber, 
-                warehouse: warehouseField 
+              {
+                product: productId,
+                lotNumber: lotNumber,
+                warehouse: warehouseField
               },
-              { 
+              {
                 $inc: { quantity: Math.abs(moveQty) },
                 $set: { expiryDate: expiryDate ? new Date(expiryDate) : undefined, updatedAt: new Date() },
                 $setOnInsert: { createdAt: new Date() }
               },
+              { new: true, upsert: true, useFindAndModify: false }
+            );
+            data.lot = lotDoc._id.toString();
+          }
+
+          // A.1 ENTRADA SIN LOTE (ajustes de cargo, balance inicial, import): antes
+          // subían el bucket del producto pero NO creaban lote, así que al vender por
+          // FEFO el fallback empujaba el lote INICIAL a negativo → bucket≠suma de lotes.
+          // Canalizamos toda entrada sin lote al lote INICIAL para mantener el invariante.
+          // (cancellation/reversion se manejan aparte en A.2 y traen su propio lote.)
+          else if (data.type === 'in' && !['cancellation', 'reversion'].includes(data.concept)) {
+            const lotDoc = await lotsModel.findOneAndUpdate(
+              { product: productId, lotNumber: 'INICIAL', warehouse: warehouseField },
+              { $inc: { quantity: Math.abs(moveQty) }, $set: { updatedAt: new Date() }, $setOnInsert: { createdAt: new Date(), isInitial: true } },
               { new: true, upsert: true, useFindAndModify: false }
             );
             data.lot = lotDoc._id.toString();
@@ -229,12 +250,16 @@ const InventoryMovements: CollectionConfig = {
             // Intentar encontrar el movimiento de salida original
             // Buscamos un documento de referencia similar (ej: "Orden: ORD-001" vs "Anulación Orden: ORD-001")
             const refText = data.referenceDocument || "";
-            const searchRef = refText.split(': ').pop(); // Extraer el identificador (ej: "ORD-001")
-            
+            const searchRef = refText.split(': ').pop() || ''; // Extraer el identificador (ej: "ORD-001")
+
+            // Escapar metacaracteres y anclar al final: sin el ancla, "ORD-1" matchea
+            // "ORD-10"/"ORD-100" y la reversión repone lotes de la orden equivocada.
+            const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
             const originalMove = await (req.payload as any).collections['inventory-movements'].Model.findOne({
               product: productId,
               type: 'out',
-              referenceDocument: { $regex: searchRef, $options: 'i' }
+              referenceDocument: { $regex: `${escapeRegExp(searchRef)}$`, $options: 'i' }
             }).sort({ createdAt: -1 });
 
             if (originalMove && originalMove.lotDetails && originalMove.lotDetails.length > 0) {
@@ -276,17 +301,37 @@ const InventoryMovements: CollectionConfig = {
             let remaining = qtyToSubtract;
             const allocations = [];
 
-            // Si viene un lote específico (ej. devolución o ajuste manual a lote concreto)
+            // Resultado de updateOne: si el driver no reporta modifiedCount asumimos éxito
+            // (comportamiento previo) — solo tratamos como carrera perdida el 0 explícito.
+            const wasModified = (res: any) => ((res?.modifiedCount ?? res?.nModified ?? 1) > 0);
+
+            // Conceptos de salida que consumen lotes. shrinkage/internal_consumption/
+            // manual_adjustment descontaban el producto sin tocar lotes (divergencia).
+            // 'cancellation' incluido: los descargos de anulación (compra/traspaso/recepción)
+            // pasan un lote específico, pero si ese lote ya no cubre (vaciado por ventas FEFO
+            // o carrera perdida) deben caer a la cascada en vez de mover solo el bucket.
+            const FEFO_OUT_CONCEPTS = ['order', 'transfer', 'decrease_adjustment', 'transformation_out', 'shrinkage', 'internal_consumption', 'manual_adjustment', 'cancellation'];
+
+            // Si viene un lote específico (ej. devolución o ajuste manual a lote concreto):
+            // decremento condicional — sin guard, dos procesos concurrentes dejan el lote negativo.
+            let specificLotHandled = false;
             if (data.lot) {
-              await lotsModel.updateOne(
-                { _id: typeof data.lot === 'object' ? data.lot.id : data.lot },
+              const specificLotId = typeof data.lot === 'object' ? data.lot.id : data.lot;
+              const specificRes = await lotsModel.updateOne(
+                { _id: specificLotId, quantity: { $gte: qtyToSubtract } },
                 { $inc: { quantity: -qtyToSubtract } }
               );
-            } 
-            // Si NO viene lote (Venta Normal / FEFO)
-            else if (['order', 'transfer', 'decrease_adjustment', 'transformation_out'].includes(data.concept)) {
+              specificLotHandled = wasModified(specificRes);
+              if (!specificLotHandled) {
+                console.warn(`[Kardex] Lote específico ${specificLotId} sin saldo suficiente (carrera o desincronización). Cayendo a cascada FEFO.`);
+                data.lot = undefined;
+              }
+            }
+
+            // Venta Normal / FEFO (o lote específico que perdió la carrera)
+            if (!specificLotHandled && FEFO_OUT_CONCEPTS.includes(data.concept)) {
               console.log(`[Kardex] Iniciando Cascada FEFO para ${qtyToSubtract} unidades de ${productId} en ${warehouseField}`);
-              
+
               // Buscar lotes disponibles ordenados por vencimiento (FEFO)
               const availableLots = await lotsModel.find({
                 product: productId,
@@ -296,10 +341,16 @@ const InventoryMovements: CollectionConfig = {
 
               for (const lot of availableLots) {
                 if (remaining <= 0) break;
-                
+
                 const take = Math.min(lot.quantity, remaining);
-                await lotsModel.updateOne({ _id: lot._id }, { $inc: { quantity: -take } });
-                
+                // Guard $gte: si otro proceso consumió este lote entre el find y aquí,
+                // se salta sin asignarlo y el restante cae al fallback INICIAL.
+                const takeRes = await lotsModel.updateOne(
+                  { _id: lot._id, quantity: { $gte: take } },
+                  { $inc: { quantity: -take } }
+                );
+                if (!wasModified(takeRes)) continue;
+
                 allocations.push({
                   lot: lot._id.toString(),
                   lotNumber: lot.lotNumber,
@@ -309,9 +360,15 @@ const InventoryMovements: CollectionConfig = {
               }
 
               // Si aún queda cantidad (Stock en lotes insuficiente vs total)
-              // Usamos el lote "INICIAL" o uno genérico como fallback para no bloquear
+              // Usamos el lote "INICIAL" o uno genérico como fallback para no bloquear.
+              // Este decremento va SIN guard a propósito: es la válvula que absorbe la
+              // desincronización lotes↔bucket para que la venta nunca se bloquee cuando
+              // el bucket del producto sí tiene stock (el negativo queda visible en INICIAL).
               if (remaining > 0) {
-                console.warn(`[Kardex] FEFO: Stock insuficiente en lotes para ${productId}. Restante: ${remaining}. Usando lote FALLBACK.`);
+                // ALERTA de deriva: el bucket tenía stock pero los lotes no lo cubrían.
+                // El prefijo [INVENTORY_DRIFT] permite alertar/grep en logs y el job de
+                // reconciliación nocturna lo detecta como LOT_MISMATCH. No bloquea la venta.
+                console.warn(`[INVENTORY_DRIFT] FEFO fallback: lotes insuficientes para producto ${productId} en ${warehouseField}. Faltante ${remaining} absorbido por lote INICIAL (posible negativo). Revisar reconciliación.`);
                 // Intentar buscar CUALQUIER lote existente para este producto en este almacén antes de crear uno nuevo
                 let fallbackLot = await lotsModel.findOne({ product: productId, warehouse: warehouseField }).sort({ createdAt: 1 });
                 
@@ -364,11 +421,6 @@ const InventoryMovements: CollectionConfig = {
           data.warehousePreviousStock = exactWarehousePreviousStock;
           data.warehouseNewStock = exactWarehouseNewStock;
           data.quantity = roundedDelta; // Guardar con signo correcto y redondeado
-
-          // Validar notas obligatorias para ajustes
-          if (['shrinkage', 'manual_adjustment', 'internal_consumption', 'increase_adjustment', 'decrease_adjustment', 'initial_balance'].includes(data.concept) && !data.notes) {
-            throw new Error('Debe proporcionar una justificación (notas) para los ajustes manuales y mermas.');
-          }
         }
         return data;
       }

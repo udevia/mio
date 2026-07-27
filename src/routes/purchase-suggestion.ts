@@ -155,12 +155,19 @@ router.get('/api/purchases/suggestion', async (req, res) => {
     let orderPage = 1;
     let hasMoreOrders = true;
 
+    // Cota inferior de la ventana moderna: la más TARDÍA entre dateThreshold y
+    // ERP_START_DATE. Sin la cota de ERP_START_DATE, órdenes migradas/backfilled con
+    // createdAt anterior al arranque del ERP se contarían en moderno Y en el histórico
+    // legacy (que cubre hasta 2026-03-22) → doble conteo.
+    const modernWindowStart = dateThreshold > ERP_START_DATE ? dateThreshold : ERP_START_DATE;
     while (hasMoreOrders) {
       const ordersBatch = await payload.find({
         collection: 'ordenes',
         where: {
           status: { equals: FACTURADO_ID },
-          updatedAt: { greater_than: dateThreshold.toISOString() }
+          // createdAt (fecha real de la venta), no updatedAt: una orden vieja editada
+          // hoy entraba a la ventana reciente e inflaba la demanda del periodo.
+          createdAt: { greater_than_equal: modernWindowStart.toISOString() }
         },
         limit: 500, // Procesamos de 500 en 500 para evitar OOM
         page: orderPage,
@@ -267,6 +274,58 @@ router.get('/api/purchases/suggestion', async (req, res) => {
       }
     });
 
+    // 4.5 Cantidades EN TRÁNSITO: pendientes de recibir en OCs abiertas.
+    // Sin esto, generar una OC desde esta misma vista y recargar volvía a sugerir
+    // la misma compra (doble pedido).
+    const inTransitMap: Record<string, number> = {};
+    let poPage = 1;
+    let hasMorePOs = true;
+    while (hasMorePOs) {
+      const poBatch = await payload.find({
+        collection: 'purchase-orders',
+        where: {
+          status: { in: ['draft', 'sent', 'partial'] }
+        },
+        limit: 500,
+        page: poPage,
+        sort: 'id',
+        depth: 0,
+      });
+      poBatch.docs.forEach((po: any) => {
+        (po.items || []).forEach((item: any) => {
+          const productRef = Array.isArray(item.product) ? item.product[0] : item.product;
+          const prodId = (typeof productRef === 'object' && productRef !== null) ? productRef.id : productRef;
+          // pendingQuantity si existe; si no, lo pedido menos lo ya recibido
+          const pending = item.pendingQuantity !== undefined && item.pendingQuantity !== null
+            ? Number(item.pendingQuantity) || 0
+            : Math.max(0, (Number(item.quantity) || 0) - (Number(item.receivedQuantity) || 0));
+          if (!prodId || pending <= 0) return;
+
+          // Distribuir igual que la demanda: si la OC pide un combo o una unidad detal,
+          // el tránsito debe acreditarse al MISMO producto/espacio que el sugerido
+          // (el bulto padre, dividido por capacity). Si no, el inTransit queda huérfano.
+          if (comboMapById[prodId]) {
+            comboMapById[prodId].forEach((comp) => {
+              const compQty = pending * comp.qty;
+              if (unitToBulkMapById[comp.id]) {
+                const mapping = unitToBulkMapById[comp.id];
+                inTransitMap[mapping.parentId] = (inTransitMap[mapping.parentId] || 0) + (compQty / mapping.capacity);
+              } else {
+                inTransitMap[comp.id] = (inTransitMap[comp.id] || 0) + compQty;
+              }
+            });
+          } else if (unitToBulkMapById[prodId]) {
+            const mapping = unitToBulkMapById[prodId];
+            inTransitMap[mapping.parentId] = (inTransitMap[mapping.parentId] || 0) + (pending / mapping.capacity);
+          } else {
+            inTransitMap[prodId] = (inTransitMap[prodId] || 0) + pending;
+          }
+        });
+      });
+      hasMorePOs = poBatch.hasNextPage;
+      poPage++;
+    }
+
     // 5. Obtener los productos del inventario y calcular sugerencias en lotes
     const supplierFilter = req.query.supplier ? { supplier: { equals: req.query.supplier } } : {};
     const categoryFilter = req.query.category ? { categories: { equals: req.query.category } } : {};
@@ -328,8 +387,10 @@ router.get('/api/purchases/suggestion', async (req, res) => {
 
         const targetStock = (combinedVelocity * leadTime) * safetyFactor;
         const currentAvailability = (prod.stockMain || 0) + (prod.stockReception || 0) + (prod.stockShowroom || 0);
-        
-        let suggestionQty = targetStock - currentAvailability;
+        const inTransit = inTransitMap[prod.id] || 0;
+
+        // Lo que ya viene en camino cuenta como cobertura: no volver a sugerirlo.
+        let suggestionQty = targetStock - currentAvailability - inTransit;
         if (suggestionQty < 0) suggestionQty = 0;
 
         const finalSuggestion = Math.ceil(suggestionQty);
@@ -358,6 +419,7 @@ router.get('/api/purchases/suggestion', async (req, res) => {
             stockReception: prod.stockReception || 0,
             stockShowroom: prod.stockShowroom || 0,
             totalStock: currentAvailability,
+            inTransit,
             recentVelocity: round2(recentVelocity),
             historicalVelocity: round2(histVelocity),
             combinedVelocity: round2(combinedVelocity),
@@ -415,28 +477,14 @@ router.post('/api/purchases/bulk-po', async (req, res) => {
       return res.status(400).json({ error: 'Faltan datos (proveedor o items)' });
     }
 
-    // Generar correlativo OC-XXXX
-    // Buscamos sin filtro para tener la secuencia global
-    const lastPO = await payload.find({
-      collection: 'purchase-orders',
-      sort: '-createdAt',
-      limit: 1,
-      depth: 0,
-    });
-    
-    let count = 1;
-    if (lastPO.docs.length > 0) {
-      const match = (lastPO.docs[0].poNumber || '').match(/(\d+)/);
-      if (match) count = parseInt(match[0]) + 1;
-    }
-    const poNumber = `OC-${String(count).padStart(4, '0')}`;
-
-    console.log(`[Suggestion] Generando OC ${poNumber} para proveedor ${supplierId}...`);
+    // El número de OC (OC-XXXX) lo asigna el beforeChange de purchase-orders con el
+    // contador atómico compartido. Antes esta ruta generaba su propio correlativo
+    // ("buscar última + 1"), que colisionaba con el de la colección y bajo concurrencia.
+    console.log(`[Suggestion] Generando OC para proveedor ${supplierId}...`);
 
     const newPO = await payload.create({
       collection: 'purchase-orders',
       data: {
-        poNumber,
         supplier: supplierId,
         date: new Date().toISOString(),
         status: 'draft',

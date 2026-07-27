@@ -86,6 +86,7 @@ export const VIEW_RESOURCE: Record<string, Resource> = {
   "/warehouse-picking": "inventory",
   "/lot-regularizer": "inventory",
   "/expiry-report": "inventory",
+  "/reconciliation": "inventory",
   "/purchase-tool": "purchasing",
   "/reception-tool": "purchasing",
   "/purchase-suggestion": "purchasing",

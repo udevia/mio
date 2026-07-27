@@ -29,6 +29,7 @@ beforeEach(() => {
   p.update.mockReset().mockResolvedValue({ id: 'upd' });
   p.collections = {
     'inventory-movements': { Model: { updateOne: jest.fn().mockResolvedValue({}) } },
+    'inventory-lots': { Model: { aggregate: jest.fn().mockResolvedValue([]) } },
   };
 });
 
@@ -50,17 +51,50 @@ describe('GET /product/:id', () => {
   });
 });
 
-describe('GET /scan', () => {
+describe('GET /scan (vía reconcileAll batch)', () => {
   const h = getHandler(router, 'get', '/scan');
+  // /scan usa los Models crudos (productos.find().limit().lean() + aggregations)
+  const setScanModels = (products: any[], kardex: any[], lots: any[]) => {
+    p.collections = {
+      productos: { Model: { find: () => ({ limit: () => ({ lean: async () => products }) }) } },
+      'inventory-movements': { Model: { aggregate: jest.fn().mockResolvedValue(kardex) } },
+      'inventory-lots': { Model: { aggregate: jest.fn().mockResolvedValue(lots) } },
+    };
+  };
+  const g = (pid: string, w: string, qty: number) => ({ _id: { p: pid, w }, qty });
+
   it('detecta descuadre entre maestro y kardex', async () => {
-    p.find
-      .mockResolvedValueOnce({ docs: [{ id: 'p1', title: 'A', sku: 'S', stockMain: 99, quantity: 99 }] }) // productos
-      .mockResolvedValueOnce({ docs: [{ type: 'in', quantity: 5, warehouse: 'MAIN' }] }); // movimientos
+    setScanModels(
+      [{ _id: 'p1', title: 'A', sku: 'S', stockMain: 99, quantity: 99 }],
+      [g('p1', 'MAIN', 5)],
+      [g('p1', 'MAIN', 99)],
+    );
     const res = makeRes();
     await h({}, res);
     const arg = res.json.mock.calls[0][0];
     expect(arg.count).toBe(1);
     expect(arg.inconsistencies[0].type).toBe('WAREHOUSE_MISMATCH');
+  });
+
+  it('detecta LOT_MISMATCH cuando bucket==kardex pero los lotes no cuadran', async () => {
+    setScanModels(
+      [{ _id: 'p1', title: 'A', sku: 'S', stockMain: 10, quantity: 10 }],
+      [g('p1', 'MAIN', 10)],
+      [g('p1', 'MAIN', -3)],
+    );
+    const res = makeRes();
+    await h({}, res);
+    const arg = res.json.mock.calls[0][0];
+    expect(arg.count).toBe(1);
+    expect(arg.inconsistencies[0].type).toBe('LOT_MISMATCH');
+    expect(arg.inconsistencies[0].hasNegativeLot).toBe(true);
+  });
+
+  it('500 si el escaneo falla', async () => {
+    p.collections = { productos: { Model: { find: () => { throw new Error('boom'); } } } };
+    const res = makeRes();
+    await h({}, res);
+    expect(res.status).toHaveBeenCalledWith(500);
   });
 });
 
@@ -137,5 +171,21 @@ describe('GET /rebuild-kardex', () => {
     expect(res.json).toHaveBeenCalledWith(
       expect.objectContaining({ success: true, summary: expect.objectContaining({ fixed: 1 }) })
     );
+  });
+});
+
+describe('inventory-fix — middleware de acceso', () => {
+  const middleware = (router as any).stack.find((l: any) => !l.route).handle;
+
+  it('403 sin usuario; next() con usuario', () => {
+    const res: any = { status: jest.fn().mockReturnThis(), json: jest.fn().mockReturnThis() };
+    const next = jest.fn();
+    middleware({ user: null }, res, next);
+    expect(res.status).toHaveBeenCalledWith(403);
+    expect(next).not.toHaveBeenCalled();
+
+    const next2 = jest.fn();
+    middleware({ user: { id: 'u1', collection: 'supervisores' } }, { status: jest.fn().mockReturnThis(), json: jest.fn() }, next2);
+    expect(next2).toHaveBeenCalled();
   });
 });

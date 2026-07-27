@@ -68,13 +68,15 @@ describe('PurchaseOrders beforeValidate', () => {
     expect(data.poNumber).toBe('OC-0001');
   });
 
-  it('autogenera el siguiente correlativo', async () => {
-    const payload = makeMockPayload({
-      find: jest.fn().mockResolvedValue({ docs: [{ poNumber: 'OC-0005' }, { poNumber: 'OC-0010' }, { poNumber: 'basura' }] }),
-    });
+  it('autogenera el poNumber con el contador atómico (OC-<seq>)', async () => {
+    const payload = makeMockPayload();
     const data: any = {};
     await beforeValidate({ data, req: makeReq(payload), operation: 'create' });
-    expect(data.poNumber).toBe('OC-0011');
+    expect(data.poNumber).toBe('OC-0001'); // contador atómico, no "buscar última + 1"
+    // No consulta la colección para numerar (ya no hay race del find-last).
+    expect(payload.collections.counters.Model.findOneAndUpdate).toHaveBeenCalledWith(
+      { name: 'purchase-orders' }, { $inc: { seq: 1 } }, expect.anything()
+    );
   });
 
   it('rechaza proveedor inexistente', async () => {
