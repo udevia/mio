@@ -307,6 +307,7 @@ const PurchaseSuggestionView: React.FC = () => {
                   <th onClick={() => requestSort('supplier')} className="sortable">Proveedor {getSortIcon('supplier')}</th>
                   <th onClick={() => requestSort('urgency')} className="sortable">Urgencia {getSortIcon('urgency')}</th>
                   <th onClick={() => requestSort('totalStock')} className="sortable">Existencias (Almacenes) {getSortIcon('totalStock')}</th>
+                  <th title="Pendiente de recibir en Órdenes de Compra abiertas (draft/enviada/parcial). Ya descuenta del sugerido." onClick={() => requestSort('inTransit')} className="sortable">🚚 En Tránsito {getSortIcon('inTransit')}</th>
                   <th title="Promedio de unidades vendidas por día (unificando ERP actual e históricos SQL)" onClick={() => requestSort('combinedVelocity')} className="sortable">Prom. Venta Diaria {getSortIcon('combinedVelocity')}</th>
                   <th onClick={() => requestSort('projectedMonthlySales')} className="sortable">Venta Proy. (Mes) {getSortIcon('projectedMonthlySales')}</th>
                   <th onClick={() => requestSort('targetStock')} className="sortable">Stock Obj. {getSortIcon('targetStock')}</th>
@@ -340,6 +341,7 @@ const PurchaseSuggestionView: React.FC = () => {
                          </div>
                        </div>
                     </td>
+                    <td className="center-text">{s.inTransit || 0}</td>
                     <td className="center-text highlight-col">{s.combinedVelocity}</td>
                     <td className="center-text">{s.projectedMonthlySales}</td>
                     <td className="center-text">{s.targetStock}</td>

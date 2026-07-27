@@ -252,7 +252,7 @@ describe('InventoryMovements — ramas FEFO y corrección de redondeo', () => {
     // Consume todo de L1; en la 2ª iteración remaining=0 -> break, L2 no se toca.
     expect(out.lotDetails).toHaveLength(1);
     expect(lotsModel.updateOne).toHaveBeenCalledTimes(1);
-    expect(lotsModel.updateOne).toHaveBeenCalledWith({ _id: 'l1' }, { $inc: { quantity: -3 } });
+    expect(lotsModel.updateOne).toHaveBeenCalledWith({ _id: 'l1', quantity: { $gte: 3 } }, { $inc: { quantity: -3 } });
   });
 
   it('corrección de redondeo del maestro cuando el sum redondeado difiere', async () => {

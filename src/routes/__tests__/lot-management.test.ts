@@ -87,31 +87,53 @@ describe('lot-management POST /update-lot', () => {
 });
 
 describe('lot-management POST /split-lot', () => {
-  it('400 si saldo insuficiente', async () => {
+  it('400 si cantidad inválida o lote origen inexistente', async () => {
+    const res = makeRes();
+    await getHandler(router, 'post', '/split-lot')({ body: { sourceLotId: 's1', quantity: 0 } }, res);
+    expect(res.status).toHaveBeenCalledWith(400);
+
+    p.findByID.mockResolvedValue(null);
+    p.collections = { 'inventory-lots': { Model: { findOneAndUpdate: jest.fn() } } };
+    const res2 = makeRes();
+    await getHandler(router, 'post', '/split-lot')({ body: { sourceLotId: 's1', quantity: 2 } }, res2);
+    expect(res2.status).toHaveBeenCalledWith(400);
+  });
+
+  it('400 si saldo insuficiente (guard atómico rechaza el decremento)', async () => {
     p.findByID.mockResolvedValue({ quantity: 2, product: 'p1', warehouse: 'W' });
+    const findOneAndUpdate = jest.fn().mockResolvedValue(null); // guard $gte no matchea
+    p.collections = { 'inventory-lots': { Model: { findOneAndUpdate } } };
     const res = makeRes();
     await getHandler(router, 'post', '/split-lot')(
       { body: { sourceLotId: 's1', quantity: 5 } },
       res
     );
+    expect(findOneAndUpdate).toHaveBeenCalledWith(
+      { _id: 's1', quantity: { $gte: 5 } },
+      { $inc: { quantity: -5 } }
+    );
     expect(res.status).toHaveBeenCalledWith(400);
   });
 
-  it('camino feliz: descuenta origen y upsert destino', async () => {
+  it('camino feliz: decremento condicional atómico en origen y upsert destino', async () => {
     p.findByID.mockResolvedValue({ quantity: 10, product: 'p1', warehouse: 'W' });
-    const findOneAndUpdate = jest.fn().mockResolvedValue({ id: 'dest' });
+    const findOneAndUpdate = jest.fn()
+      .mockResolvedValueOnce({ _id: 's1', quantity: 10 }) // decremento origen OK
+      .mockResolvedValueOnce({ id: 'dest', quantity: 4 }); // upsert destino
     p.collections = { 'inventory-lots': { Model: { findOneAndUpdate } } };
     const res = makeRes();
     await getHandler(router, 'post', '/split-lot')(
       { body: { sourceLotId: 's1', newLotNumber: 'N1', newExpiryDate: '2026-05-01', quantity: 4 } },
       res
     );
-    expect(p.update).toHaveBeenCalledWith(
-      expect.objectContaining({ id: 's1', data: { quantity: 6 } })
+    // El bug original: payload.update con valor absoluto (lost update entre splits concurrentes)
+    expect(p.update).not.toHaveBeenCalled();
+    expect(findOneAndUpdate).toHaveBeenNthCalledWith(1,
+      { _id: 's1', quantity: { $gte: 4 } },
+      { $inc: { quantity: -4 } }
     );
-    expect(findOneAndUpdate).toHaveBeenCalled();
     expect(res.json).toHaveBeenCalledWith(
-      expect.objectContaining({ success: true, newLot: { id: 'dest' } })
+      expect.objectContaining({ success: true, newLot: expect.objectContaining({ id: 'dest' }) })
     );
   });
 
@@ -120,5 +142,21 @@ describe('lot-management POST /split-lot', () => {
     const res = makeRes();
     await getHandler(router, 'post', '/split-lot')({ body: { sourceLotId: 's1', quantity: 1 } }, res);
     expect(res.status).toHaveBeenCalledWith(500);
+  });
+});
+
+describe('lot-management — middleware de acceso', () => {
+  const middleware = (router as any).stack.find((l: any) => !l.route).handle;
+
+  it('403 sin usuario; next() con usuario', () => {
+    const res = makeRes();
+    const next = jest.fn();
+    middleware({ user: null }, res, next);
+    expect(res.status).toHaveBeenCalledWith(403);
+    expect(next).not.toHaveBeenCalled();
+
+    const next2 = jest.fn();
+    middleware({ user: { id: 'u1', collection: 'admins' } }, makeRes(), next2);
+    expect(next2).toHaveBeenCalled();
   });
 });

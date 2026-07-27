@@ -10,6 +10,7 @@ import { NewOrden } from "../graphics/emails/new-orden";
 import { NewOrderForAdmin } from "../graphics/emails/new-order-admin";
 import { kommoIntegration } from "../services/kommo/kommo-integration";
 import { userCan, can } from "../access";
+import { nextSequence } from "../services/sequence";
 
 // Utilidades de redondeo para evitar ruido visual
 const round2 = (val: any) => {
@@ -42,7 +43,44 @@ const beforeChangeHook: CollectionBeforeChangeHook = async ({
   data,
   operation,
   req,
+  originalDoc,
 }) => {
+  // GUARD ANTI-INFLADO (update): el descargo de inventario vive solo en la rama
+  // create; editar una orden para agregar productos no los descarga, y reactivar
+  // una orden ya anulada (inventario repuesto) no vuelve a descargar → inventario
+  // inflado. Bloqueamos ambos vectores (explotables vía Local API/overrideAccess).
+  if (operation === "update" && originalDoc) {
+    // 1. No permitir agregar productos que no estaban en la orden original.
+    if (Array.isArray(data.products) && Array.isArray(originalDoc.products)) {
+      const origIds = new Set(
+        originalDoc.products.map((it: any) => {
+          const r = Array.isArray(it.product) ? it.product[0] : it.product;
+          return String(typeof r === 'object' ? r?.id || r?._id : r);
+        })
+      );
+      for (const it of data.products) {
+        const r = Array.isArray(it.product) ? it.product[0] : it.product;
+        const pid = String(typeof r === 'object' ? r?.id || r?._id : r);
+        if (pid && pid !== 'undefined' && !origIds.has(pid)) {
+          throw new Error('No se pueden agregar productos a una orden ya creada (el inventario no se descargaría). Cree una orden nueva.');
+        }
+      }
+    }
+    // 2. No reactivar una orden cuyo inventario ya fue repuesto por anulación.
+    if (originalDoc.inventoryReverted === true && data.status && originalDoc.status) {
+      const curId = typeof data.status === 'object' ? data.status.id : data.status;
+      const prevId = typeof originalDoc.status === 'object' ? originalDoc.status.id : originalDoc.status;
+      if (curId !== prevId) {
+        const statusDoc = await req.payload.findByID({ collection: 'status-orders', id: curId }).catch(() => null);
+        const name = statusDoc?.name?.toLowerCase() || '';
+        const isCancellation = name.includes('anulad') || name.includes('cancelad');
+        if (!isCancellation) {
+          throw new Error('No se puede reactivar una orden anulada: su inventario ya fue repuesto y no se volvería a descargar. Cree una orden nueva.');
+        }
+      }
+    }
+  }
+
   if (operation === "create") {
     // 0. VALIDACIÓN DE IDEMPOTENCIA (Fase 65) - Prevenir duplicados por ráfaga
     try {
@@ -91,27 +129,10 @@ const beforeChangeHook: CollectionBeforeChangeHook = async ({
       // No bloqueamos la orden si hay un error técnico en la validación
     }
 
-    // Buscar la última orden creada
-    const lastOrder = await req.payload.find({
-      collection: "ordenes",
-      sort: "-createdAt",
-      limit: 1,
-    });
-
-    let nextNumber = 1;
-
-    if (lastOrder.docs.length > 0) {
-      const lastNumber = lastOrder.docs[0].number;
-      // Extraer el número del formato ORD-XXXXX
-      const match = lastNumber.match(/ORD-(\d+)/);
-      if (match) {
-        nextNumber = parseInt(match[1], 10) + 1;
-      }
-    }
-
-    // Formatear con ceros a la izquierda (5 dígitos)
-    const formattedNumber = `ORD-${nextNumber.toString().padStart(5, "0")}`;
-    data.number = formattedNumber;
+    // Número de orden: contador atómico ($inc sobre el doc de secuencia). Reemplaza
+    // el "buscar última + 1", que bajo checkouts simultáneos calculaba el mismo número
+    // y todas menos una fallaban por índice único. Ver services/sequence.ts.
+    data.number = await nextSequence(req.payload, 'ordenes', { prefix: 'ORD', pad: 5 });
 
     // Detectar si el creador es un vendedor
     const isVendedor = req?.user && req.user.collection === 'vendedores';
@@ -991,6 +1012,18 @@ const afterChangeHook: CollectionAfterChangeHook = async ({
 
         if (statusDoc && isCancellation) {
           console.log(`[Orders] Orden ${doc.number || doc.id} anulada (estado: ${statusDoc.name}). Generando reversión en Kardex y anulando CxC...`);
+
+          // Idempotencia de reversión: sin este lock, anular y luego eliminar (o
+          // re-transicionar a otro estado "anulado") reponía el inventario DOS veces.
+          const ordersModel = (req.payload as any).collections['ordenes'].Model;
+          const revertClaim = await ordersModel.findOneAndUpdate(
+            { _id: doc.id, inventoryReverted: { $ne: true } },
+            { $set: { inventoryReverted: true } }
+          );
+          const shouldRevertInventory = Boolean(revertClaim);
+          if (!shouldRevertInventory) {
+            console.warn(`[Orders] Orden ${doc.number || doc.id}: el inventario ya fue repuesto antes. Se omite la reversión duplicada.`);
+          }
           
           // Anular Cuenta por Cobrar asociada (CxC)
           try {
@@ -1019,7 +1052,8 @@ const afterChangeHook: CollectionAfterChangeHook = async ({
             console.error(`[Orders] Error al intentar anular la CxC para la orden ${doc.id}:`, cxcErr);
           }
 
-          if (doc.products && Array.isArray(doc.products)) {
+          if (shouldRevertInventory && doc.products && Array.isArray(doc.products)) {
+            try {
             for (const item of doc.products) {
               const qty = Number(item.quantity) || 0;
               if (qty <= 0) continue;
@@ -1080,6 +1114,15 @@ const afterChangeHook: CollectionAfterChangeHook = async ({
                 throw new Error(`Error revirtiendo inventario del producto ${productId}: ${anulacionErr.message}`);
               }
             }
+            } catch (revertErr) {
+              // Liberar el lock para que un reintento de anulación pueda completar la reversión.
+              try {
+                await ordersModel.updateOne({ _id: doc.id }, { $set: { inventoryReverted: false } });
+              } catch (unlockErr) {
+                console.error(`[Orders] CRÍTICO: no se pudo liberar el lock de reversión de la orden ${doc.id}:`, unlockErr);
+              }
+              throw revertErr;
+            }
           }
         }
       }
@@ -1092,6 +1135,9 @@ const beforeDeleteHook: CollectionBeforeDeleteHook = async ({
   id,
   req,
 }) => {
+  // Solo liberar el lock de reversión ante fallo si ESTE delete lo reclamó;
+  // liberar un lock ajeno re-habilitaría la doble reposición.
+  let revertClaimedHere = false;
   try {
     // Obtener la orden que se va a eliminar
     const order = await req.payload.findByID({
@@ -1102,6 +1148,37 @@ const beforeDeleteHook: CollectionBeforeDeleteHook = async ({
 
     if (!order || !order.products || !Array.isArray(order.products)) {
       console.log(`[Orders] No se encontraron productos para revertir en orden ${id}`);
+      return;
+    }
+
+    // Idempotencia de reversión: si la orden ya fue anulada (flag) el inventario ya
+    // se repuso; eliminar no debe reponerlo otra vez.
+    const ordersModel = (req.payload as any).collections['ordenes'].Model;
+    const revertClaim = await ordersModel.findOneAndUpdate(
+      { _id: id, inventoryReverted: { $ne: true } },
+      { $set: { inventoryReverted: true } }
+    );
+    if (!revertClaim) {
+      console.warn(`[Orders] Orden ${order.number || id}: inventario ya repuesto por anulación previa. Se elimina sin duplicar la reposición.`);
+      return;
+    }
+    revertClaimedHere = true;
+
+    // Cinturón legacy: órdenes anuladas ANTES de que existiera el flag ya tienen su
+    // movimiento de reposición en el Kardex; detectarlo evita la doble entrada.
+    // Acotado a movimientos posteriores a la creación de ESTA orden: los números de
+    // orden se reutilizan tras una eliminación, y sin la cota de fecha una reposición
+    // vieja de otro documento con el mismo número daría un falso positivo.
+    const movementsModel = (req.payload as any).collections['inventory-movements'].Model;
+    const ref = order.number || id;
+    const previousReversal = await movementsModel.findOne({
+      type: 'in',
+      concept: 'cancellation',
+      referenceDocument: { $in: [`Anulación Orden: ${ref}`, `Eliminación Orden: ${ref}`] },
+      ...(order.createdAt ? { createdAt: { $gte: new Date(order.createdAt) } } : {}),
+    });
+    if (previousReversal) {
+      console.warn(`[Orders] Orden ${ref}: ya existe una reposición en Kardex (legacy). Se elimina sin duplicar.`);
       return;
     }
 
@@ -1179,6 +1256,15 @@ const beforeDeleteHook: CollectionBeforeDeleteHook = async ({
     console.log(`[Orders] Inventario revertido exitosamente vía Kardex para orden ${order.number || id}`);
   } catch (error: any) {
     console.error(`[Orders] CRÍTICO: Error al revertir inventario para orden ${id}:`, error);
+    // Liberar el lock de reversión SOLO si este delete lo reclamó: la eliminación
+    // falló y un reintento debe poder reponer.
+    if (revertClaimedHere) {
+      try {
+        await (req.payload as any).collections['ordenes'].Model.updateOne({ _id: id }, { $set: { inventoryReverted: false } });
+      } catch (unlockErr) {
+        console.error(`[Orders] CRÍTICO: no se pudo liberar el lock de reversión de la orden ${id}:`, unlockErr);
+      }
+    }
     // Lanzar error para que la eliminación falle de forma segura si no se puede garantizar el kardex
     throw new Error(`No se pudo eliminar la orden porque falló la actualización del inventario: ${error.message}`);
   }
@@ -1349,6 +1435,18 @@ const Orders: CollectionConfig = {
       access: {
         update: () => false,
         create: () => false, // No permitir que el cliente lo envíe
+      },
+    },
+    {
+      // Lock de idempotencia: true cuando el inventario de esta orden ya fue repuesto
+      // (por anulación o eliminación). Lo estampa el sistema con el Model crudo.
+      name: "inventoryReverted",
+      type: "checkbox",
+      defaultValue: false,
+      admin: { hidden: true },
+      access: {
+        update: () => false,
+        create: () => false,
       },
     },
     {

@@ -9,14 +9,31 @@ export type MockPayload = {
   collections: Record<string, any>;
 };
 
+// Modelo mock del contador de secuencia (services/sequence.ts). Devuelve seq
+// incremental por clave, para que nextSequence produzca ORD-00001, OC-0001, etc.
+export function makeCountersModel() {
+  const seqs: Record<string, number> = {};
+  return {
+    findOneAndUpdate: jest.fn(async (q: any) => {
+      const name = q?.name ?? 'default';
+      seqs[name] = (seqs[name] || 0) + 1;
+      return { name, seq: seqs[name] };
+    }),
+    updateOne: jest.fn().mockResolvedValue({}),
+    aggregate: jest.fn().mockResolvedValue([]),
+  };
+}
+
 export function makeMockPayload(overrides: Partial<MockPayload> = {}): MockPayload {
   return {
     findByID: jest.fn(),
     find: jest.fn().mockResolvedValue({ docs: [] }),
     create: jest.fn().mockResolvedValue({ id: 'created' }),
     update: jest.fn().mockResolvedValue({ id: 'updated' }),
-    collections: {},
+    // 'counters' incluido por defecto y fusionado con overrides, para que cualquier
+    // create que numere documentos (Orders/PurchaseOrders) funcione sin configurarlo.
     ...overrides,
+    collections: { counters: { Model: makeCountersModel() }, ...(overrides.collections || {}) },
   };
 }
 

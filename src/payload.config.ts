@@ -45,6 +45,7 @@ import SellerBackups from "./collections/SellerBackups";
 import Roles from "./collections/Roles";
 import AuditLogs from "./collections/AuditLogs";
 import RequestLogs from "./collections/RequestLogs";
+import Counters from "./collections/Counters";
 import { withAuditHooks } from "./hooks/audit";
 import { withMenuVisibility } from "./access/applyMenu";
 import ServerLogsDashboard from "./components/ServerLogsDashboard";
@@ -67,6 +68,7 @@ import CxPReportView from './components/CxPReportView';
 import PickingView from './components/PickingView';
 import LotRegularizer from './components/LotRegularizer';
 import ExpiryReportView from './components/ExpiryReportView';
+import ReconciliationView from './components/ReconciliationView';
 import { DefaultTemplate } from 'payload/components/templates';
 
 const corsOrigins: string[] = (ALLOWED_ORIGINS && Array.isArray(ALLOWED_ORIGINS) && ALLOWED_ORIGINS.length > 0) 
@@ -111,6 +113,7 @@ export default buildConfig({
         { path: '/warehouse-picking', Component: withTemplate(PickingView) },
         { path: '/lot-regularizer', Component: withTemplate(LotRegularizer) },
         { path: '/expiry-report', Component: withTemplate(ExpiryReportView) },
+        { path: '/reconciliation', Component: withTemplate(ReconciliationView) },
         { path: '/server-logs', Component: ServerLogsDashboard },
         { path: '/create-user', Component: CreateUserView },
         { path: '/change-password', Component: ChangeMyPasswordView },
@@ -131,6 +134,8 @@ export default buildConfig({
     ]),
     // Colecciones de auditoría (NO se auto-auditan — excluidas en withAuditHooks)
     AuditLogs, RequestLogs,
+    // Contadores de secuencia (cambian en cada creación; no tiene sentido auditarlos)
+    Counters,
   ]),
   globals: [ POSGlobal ],
   typescript: { outputFile: path.resolve(__dirname, "payload-types.ts") },

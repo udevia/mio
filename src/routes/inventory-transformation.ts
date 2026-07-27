@@ -175,21 +175,40 @@ router.post('/save-draft', async (req: any, res) => {
 // POST /api/inventory-transformation/execute
 // Realiza la transformación física (salida de bulto, entrada de unidad)
 router.post('/execute', async (req: any, res) => {
+  const user = req.user;
+  if (!user || (user.collection !== 'admins' && user.collection !== 'supervisores')) {
+    return res.status(403).json({ error: 'Acceso denegado.' });
+  }
+
+  const { transformations, orderId } = req.body;
+
+  if (!transformations || !Array.isArray(transformations)) {
+    return res.status(400).json({ error: 'Datos de transformación inválidos.' });
+  }
+
+  // Lock atómico anti doble-ejecución: un retry del cliente (timeout con éxito real),
+  // un doble click o dos pestañas re-ejecutaban toda la transformación (doble descargo
+  // de bultos + doble cargo de unidades). Solo una request gana pending→processing.
+  const getOrdersModel = () => (payload as any).collections['transformation-orders'].Model;
+  let lockedOrder = false;
+  if (orderId) {
+    const locked = await getOrdersModel().findOneAndUpdate(
+      { _id: orderId, status: 'pending' },
+      { $set: { status: 'processing' } }
+    );
+    if (!locked) {
+      return res.status(409).json({ error: 'La orden de transformación ya fue procesada o está en proceso. No se ejecutó nada.' });
+    }
+    lockedOrder = true;
+  }
+
+  const results = [];
+  const batchId = orderId || `TR-${Date.now()}`;
+  // Compensación best-effort: reversos de los movimientos ya aplicados si algo falla
+  // a mitad (sin esto, el bulto salía y las unidades nunca entraban = stock perdido).
+  const compensations: Array<{ product: any; type: 'in' | 'out'; quantity: number; lotNumber?: string }> = [];
+
   try {
-    const user = req.user;
-    if (!user || (user.collection !== 'admins' && user.collection !== 'supervisores')) {
-      return res.status(403).json({ error: 'Acceso denegado.' });
-    }
-
-    const { transformations, orderId } = req.body; 
-
-    if (!transformations || !Array.isArray(transformations)) {
-      return res.status(400).json({ error: 'Datos de transformación inválidos.' });
-    }
-
-    const results = [];
-    const batchId = orderId || `TR-${Date.now()}`;
-
     for (const trans of transformations) {
       const bulkId = trans.bulkId || trans.bulkProduct;
       const unitId = trans.unitId || trans.unitProduct;
@@ -199,6 +218,7 @@ router.post('/execute', async (req: any, res) => {
       // 2. Registrar Salida del Bulto (FEFO automático via Kardex)
       const outMov = await payload.create({
         collection: 'inventory-movements',
+        req,
         data: {
           product: bulkId,
           type: 'out',
@@ -213,6 +233,9 @@ router.post('/execute', async (req: any, res) => {
           }
         }
       });
+      // Reverso del OUT: 'in'+cancellation localiza este movimiento por referencia
+      // y restaura los lotes exactos del bulto.
+      compensations.push({ product: bulkId, type: 'in', quantity: qtyToSubtract });
 
       // 3. Registrar Entrada de Unidades (Heredando Lotes)
       const round4 = (num: number) => Math.round(num * 10000) / 10000;
@@ -244,6 +267,7 @@ router.post('/execute', async (req: any, res) => {
 
           await payload.create({
             collection: 'inventory-movements',
+            req,
             data: {
               product: unitId,
               type: 'in',
@@ -260,12 +284,14 @@ router.post('/execute', async (req: any, res) => {
               }
             }
           });
+          compensations.push({ product: unitId, type: 'out', quantity: unitQty, lotNumber: alloc.lotNumber });
         }
       } else {
         // Fallback: Si no hay lotes (no debería pasar con FEFO activo), entrada simple
         const totalUnitsEntry = round4(qtyToSubtract * unitsPerBulto);
         await payload.create({
           collection: 'inventory-movements',
+          req,
           data: {
             product: unitId,
             type: 'in',
@@ -280,6 +306,7 @@ router.post('/execute', async (req: any, res) => {
             }
           }
         });
+        compensations.push({ product: unitId, type: 'out', quantity: totalUnitsEntry });
       }
 
       results.push({ id: unitId, status: 'success', statusMessage: 'Transformado con éxito' });
@@ -302,9 +329,54 @@ router.post('/execute', async (req: any, res) => {
     }
 
     res.json({ success: true, batchId, results });
-  } catch (error) {
-    console.error('Error ejecutando transformación:', error);
-    res.status(500).json({ error: 'Error interno durante el proceso de transformación.' });
+  } catch (error: any) {
+    console.error('Error ejecutando transformación. Compensando movimientos aplicados...', error);
+
+    // Revertir en orden inverso lo que sí se aplicó (best-effort, sin transacción real).
+    let compensationFailures = 0;
+    for (const comp of compensations.reverse()) {
+      try {
+        let lotId: any = undefined;
+        if (comp.type === 'out' && comp.lotNumber) {
+          const lotsModel = (payload as any).collections['inventory-lots'].Model;
+          const lotDoc = await lotsModel.findOne({ product: comp.product, lotNumber: comp.lotNumber, warehouse: 'MAIN' });
+          lotId = lotDoc?._id?.toString();
+        }
+        await payload.create({
+          collection: 'inventory-movements',
+          req,
+          data: {
+            product: comp.product,
+            type: comp.type,
+            concept: 'cancellation',
+            warehouse: 'MAIN',
+            quantity: comp.quantity,
+            lot: lotId,
+            referenceDocument: `Reverso Transformación (fallo): ${batchId}`,
+            user: { relationTo: user.collection, value: user.id },
+            notes: `Compensación automática por fallo de la transformación ${batchId}.`,
+          }
+        });
+      } catch (compErr) {
+        compensationFailures++;
+        console.error('[Transformation] No se pudo compensar un movimiento:', compErr);
+      }
+    }
+
+    // Devolver la orden a 'pending' para permitir el reintento.
+    if (lockedOrder) {
+      try {
+        await getOrdersModel().updateOne({ _id: orderId }, { $set: { status: 'pending' } });
+      } catch (revertErr) {
+        console.error(`[Transformation] No se pudo devolver la orden ${orderId} a 'pending':`, revertErr);
+      }
+    }
+
+    res.status(500).json({
+      error: 'Error interno durante el proceso de transformación. Los movimientos aplicados fueron revertidos.',
+      compensated: compensations.length > 0,
+      compensationFailures,
+    });
   }
 });
 
@@ -358,6 +430,40 @@ router.get('/manual-search', async (req: any, res) => {
     res.json({ docs: products.docs });
   } catch (error) {
     res.status(500).json({ error: 'Error en búsqueda manual' });
+  }
+});
+
+// POST /api/inventory-transformation/order/:id/reset
+// Recupera una orden atascada en 'processing' (p.ej. si el proceso murió entre el
+// lock y el fin de /execute). Verifica que NO se hayan aplicado movimientos de esta
+// orden antes de devolverla a 'pending'; si los hubo, se niega (habría que anularla,
+// no reintentarla). El update va por Local API → pasa el guard H-03.
+router.post('/order/:id/reset', async (req: any, res) => {
+  try {
+    const user = req.user;
+    if (!user || (user.collection !== 'admins' && user.collection !== 'supervisores')) {
+      return res.status(403).json({ error: 'Acceso denegado.' });
+    }
+    const { id } = req.params;
+
+    const order = await payload.findByID({ collection: 'transformation-orders', id, depth: 0 }).catch(() => null);
+    if (!order) return res.status(404).json({ error: 'Orden no encontrada.' });
+    if (order.status !== 'processing') {
+      return res.status(400).json({ error: `Solo se puede recuperar una orden en 'processing' (estado actual: ${order.status}).` });
+    }
+
+    // ¿Se aplicó algo? Si hay movimientos con este referenceDocument, no es seguro reintentar.
+    const movModel = (payload as any).collections['inventory-movements'].Model;
+    const applied = await movModel.findOne({ referenceDocument: String(id) });
+    if (applied) {
+      return res.status(409).json({ error: 'La orden tiene movimientos aplicados; no se puede reintentar. Revise el Kardex y anúlela/regularícela manualmente.' });
+    }
+
+    await payload.update({ collection: 'transformation-orders', id, data: { status: 'pending' } });
+    res.json({ success: true, message: 'Orden devuelta a Pendiente. Puede reintentar la transformación.' });
+  } catch (error) {
+    console.error('Error al recuperar orden de transformación:', error);
+    res.status(500).json({ error: 'Error al recuperar la orden.' });
   }
 });
 
