@@ -138,6 +138,22 @@ export const loggedInOrCan =
     return userCan(user, resource, "read"); // admins: por matriz de rol
   };
 
+// Lectura de colecciones con datos del CLIENTE (direcciones, facturas): cada usuario
+// del storefront ve SOLO lo suyo (Payload aplica el Where devuelto como filtro), el
+// staff operativo (vendedores/supervisores) ve todo para asistir, admins por matriz,
+// y los invitados nada. Reemplaza a publicReadOrCan, que permitía a cualquiera
+// (incluso sin login) leer TODAS las direcciones/facturas.
+export const ownReadOrStaff =
+  (resource: Resource, ownerField: string): Access =>
+  async (args) => {
+    const user = (args as any)?.req?.user;
+    if (!user) return false; // guests: nada
+    if (user.collection === "admins") return userCan(user, resource, "read");
+    if (user.collection === "vendedores" || user.collection === "supervisores") return true;
+    if (user.collection === "users") return { [ownerField]: { equals: user.id } };
+    return false;
+  };
+
 // CRUD completo de una vez, con overrides para excepciones:
 // access: crudAccess('catalog', { read: publicAccess })
 export function crudAccess(

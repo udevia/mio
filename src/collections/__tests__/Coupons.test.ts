@@ -30,8 +30,11 @@ describe('Coupons beforeChange — autogeneración de código de referido', () =
 
 describe('Coupons access', () => {
   const { access } = Coupons;
-  it('read público, escritura requiere permiso de ventas', async () => {
-    expect(await access.read({ req: {} })).toBe(true);
+  it('read solo backoffice (matriz), escritura requiere permiso de ventas', async () => {
+    // read ya NO es público (antes cualquiera enumeraba códigos); requiere admin con permiso
+    expect(await access.read({ req: { user: null } })).toBe(false);
+    expect(await access.read({ req: { user: { collection: 'users' } } })).toBe(false);
+    expect(await access.read({ req: { user: { collection: 'admins', role: { permissions: { sales: { read: true } } } } } })).toBe(true);
     expect(await access.create({ req: { user: { collection: 'admins', role: { permissions: { sales: { create: true } } } } } })).toBe(true);
     expect(await access.create({ req: { user: null } })).toBe(false);
     expect(await access.update({ req: { user: { collection: 'admins', role: { permissions: { sales: { update: true } } } } } })).toBe(true);
