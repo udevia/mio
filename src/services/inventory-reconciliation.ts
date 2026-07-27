@@ -22,43 +22,65 @@ export interface Inconsistency {
   hasNegativeLot: boolean;
 }
 
+const WH = ['MAIN', 'RECEPTION', 'SHOWROOM', 'DAMAGED'] as const;
+const BUCKET_FIELD: Record<string, string> = { MAIN: 'stockMain', RECEPTION: 'stockReception', SHOWROOM: 'stockShowroom', DAMAGED: 'stockDamaged' };
+
+// Reconciliación en LOTE: 3 consultas totales (productos + 2 aggregations agrupadas
+// por producto+almacén) en vez de 2 aggregations POR producto. En catálogo grande
+// (~4773 productos) pasa de O(n) round-trips a O(1), evitando el timeout del /scan.
 export async function reconcileAll(payload: any, opts: { limit?: number } = {}): Promise<{ count: number; scanned: number; inconsistencies: Inconsistency[] }> {
   const productModel = payload.collections['productos'].Model;
   const movModel = payload.collections['inventory-movements'].Model;
   const lotsModel = payload.collections['inventory-lots'].Model;
 
-  const products = await productModel.find({ isCombo: { $ne: true } }, { stockMain: 1, stockReception: 1, stockShowroom: 1, stockDamaged: 1, quantity: 1, title: 1, sku: 1 }).limit(opts.limit || 100000).lean();
+  const products = await productModel
+    .find({ isCombo: { $ne: true } }, { stockMain: 1, stockReception: 1, stockShowroom: 1, stockDamaged: 1, quantity: 1, title: 1, sku: 1 })
+    .limit(opts.limit || 100000)
+    .lean();
+
+  // Sumas agrupadas por (producto, almacén) para TODO el catálogo en una sola query.
+  const groupByProductWh = [
+    { $group: { _id: { p: '$product', w: '$warehouse' }, qty: { $sum: '$quantity' } } },
+  ];
+  const [kardexAgg, lotAgg] = await Promise.all([
+    movModel.aggregate(groupByProductWh),
+    lotsModel.aggregate(groupByProductWh),
+  ]);
+
+  // Mapa: productId(string) -> { almacén -> suma }. product puede venir como ObjectId
+  // o string; String() normaliza a hex en ambos casos.
+  const toMap = (agg: any[]) => {
+    const m: Record<string, Record<string, number>> = {};
+    for (const g of agg) {
+      const pid = String(g._id?.p);
+      const wh = g._id?.w || 'MAIN';
+      (m[pid] ||= {})[wh] = round4(g.qty);
+    }
+    return m;
+  };
+  const kByProd = toMap(kardexAgg);
+  const lByProd = toMap(lotAgg);
 
   const inconsistencies: Inconsistency[] = [];
-  const F = ['MAIN', 'RECEPTION', 'SHOWROOM', 'DAMAGED'] as const;
-  const bucketField: Record<string, string> = { MAIN: 'stockMain', RECEPTION: 'stockReception', SHOWROOM: 'stockShowroom', DAMAGED: 'stockDamaged' };
 
   for (const p of products) {
     const pid = String(p._id);
-
-    // Stock esperado desde el Kardex (quantity viene con signo)
-    const kardexAgg = await movModel.aggregate([
-      { $match: { product: { $in: [p._id, pid] } } },
-      { $group: { _id: '$warehouse', qty: { $sum: '$quantity' } } },
-    ]);
-    const kardex: Record<string, number> = { MAIN: 0, RECEPTION: 0, SHOWROOM: 0, DAMAGED: 0 };
-    for (const g of kardexAgg) kardex[g._id || 'MAIN'] = round4(g.qty);
-
-    // Stock desde los lotes
-    const lotAgg = await lotsModel.aggregate([
-      { $match: { product: { $in: [p._id, pid] } } },
-      { $group: { _id: '$warehouse', qty: { $sum: '$quantity' } } },
-    ]);
-    const lots: Record<string, number> = { MAIN: 0, RECEPTION: 0, SHOWROOM: 0, DAMAGED: 0 };
-    for (const g of lotAgg) lots[g._id || 'MAIN'] = round4(g.qty);
-    const hasNegativeLot = lotAgg.some((g: any) => Number(g.qty) < 0);
+    const kRow = kByProd[pid] || {};
+    const lRow = lByProd[pid] || {};
 
     const master: Record<string, number> = {};
-    for (const wh of F) master[wh] = round4(p[bucketField[wh]] || 0);
+    const kardex: Record<string, number> = { MAIN: 0, RECEPTION: 0, SHOWROOM: 0, DAMAGED: 0 };
+    const lots: Record<string, number> = { MAIN: 0, RECEPTION: 0, SHOWROOM: 0, DAMAGED: 0 };
+    for (const wh of WH) {
+      master[wh] = round4(p[BUCKET_FIELD[wh]] || 0);
+      kardex[wh] = round4(kRow[wh] || 0);
+      lots[wh] = round4(lRow[wh] || 0);
+    }
+    const hasNegativeLot = Object.values(lRow).some((q) => Number(q) < 0);
 
     const kardexDiffs: string[] = [];
     const lotDiffs: string[] = [];
-    for (const wh of F) {
+    for (const wh of WH) {
       if (kardex[wh] !== master[wh]) kardexDiffs.push(`${wh} kardex: ${master[wh]} != ${kardex[wh]}`);
       if (lots[wh] !== master[wh]) lotDiffs.push(`${wh} lotes: ${master[wh]} != ${lots[wh]}`);
     }
