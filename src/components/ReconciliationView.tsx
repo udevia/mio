@@ -6,10 +6,32 @@ import React, { useState } from 'react';
 // para ver el origen de la diferencia. Corregir recalcula el maestro desde el Kardex.
 
 const WH = ['MAIN', 'RECEPTION', 'SHOWROOM', 'DAMAGED'] as const;
-const WH_LABEL: Record<string, string> = { MAIN: 'Sala', RECEPTION: 'Recep', SHOWROOM: 'Show', DAMAGED: 'Merma' };
+const WH_LABEL: Record<string, string> = {
+  MAIN: 'Sala de ventas', RECEPTION: 'Recepción', SHOWROOM: 'Showroom', DAMAGED: 'Mermas',
+};
+// Tipo de diferencia, en lenguaje del operador.
 const TYPE_LABEL: Record<string, string> = {
-  WAREHOUSE_MISMATCH: 'Maestro ≠ Kardex',
-  LOT_MISMATCH: 'Maestro ≠ Lotes',
+  WAREHOUSE_MISMATCH: 'El stock del sistema no coincide con los movimientos',
+  LOT_MISMATCH: 'El stock del sistema no coincide con los lotes',
+};
+// Movimiento: entrada suma, salida resta.
+const MOV_LABEL: Record<string, string> = { in: 'Entrada', out: 'Salida' };
+// Motivo del movimiento (concepto interno → texto claro).
+const CONCEPT_LABEL: Record<string, string> = {
+  order: 'Venta',
+  cancellation: 'Anulación / reverso',
+  reversion: 'Reverso',
+  purchase: 'Compra a proveedor',
+  reception: 'Recepción de mercancía',
+  transfer: 'Traspaso entre almacenes',
+  shrinkage: 'Merma / daño',
+  internal_consumption: 'Consumo interno',
+  manual_adjustment: 'Ajuste manual',
+  increase_adjustment: 'Cargo de inventario (+)',
+  decrease_adjustment: 'Descargo de inventario (−)',
+  initial_balance: 'Balance inicial',
+  transformation_in: 'Entrada por transformación',
+  transformation_out: 'Salida por transformación',
 };
 
 const fmtDate = (d: string) => { try { return new Date(d).toLocaleString(); } catch { return d; } };
@@ -23,6 +45,13 @@ const ReconciliationView: React.FC = () => {
   const [expanded, setExpanded] = useState<string | null>(null);
   const [movs, setMovs] = useState<Record<string, any[]>>({});
   const [loadingMovs, setLoadingMovs] = useState<string | null>(null);
+  const [q, setQ] = useState('');
+
+  // Filtro por nombre o SKU sobre los descuadres ya cargados (sin re-escanear).
+  const query = q.trim().toLowerCase();
+  const visibleItems = query
+    ? items.filter((it) => `${it.title || ''} ${it.sku || ''}`.toLowerCase().includes(query))
+    : items;
 
   const scan = async () => {
     setLoading(true); setMsg(''); setExpanded(null);
@@ -58,7 +87,7 @@ const ReconciliationView: React.FC = () => {
 
   const fix = async (ids: string[]) => {
     if (!ids.length) return;
-    if (!window.confirm(`Recalcular el stock maestro desde el Kardex para ${ids.length} producto(s)?`)) return;
+    if (!window.confirm(`Ajustar el stock del sistema de ${ids.length} producto(s) para que coincida con sus movimientos (Kardex)?`)) return;
     setFixing(ids.join(','));
     try {
       const res = await fetch('/api/inventory-fix/bulk-fix', {
@@ -83,10 +112,16 @@ const ReconciliationView: React.FC = () => {
   return (
     <div style={{ padding: 24, maxWidth: 1150, margin: '0 auto' }}>
       <h1 style={{ marginBottom: 4 }}>Reconciliación de Inventario</h1>
-      <p style={{ color: '#888', marginTop: 0 }}>
-        Compara el stock maestro contra el Kardex (movimientos) y la suma de lotes. Un descuadre
-        indica desincronización. Click en un producto para ver sus movimientos.
+      <p style={{ color: '#666', marginTop: 0, maxWidth: 820 }}>
+        Revisa que las tres formas de contar el stock de cada producto coincidan. Cuando no
+        coinciden, hay un descuadre que conviene corregir. Haz click en un producto para ver
+        el detalle de sus movimientos.
       </p>
+      <div style={{ display: 'flex', gap: 18, flexWrap: 'wrap', fontSize: 12, color: '#555', background: '#f7f7f9', border: '1px solid #eee', borderRadius: 6, padding: '10px 14px', maxWidth: 820 }}>
+        <span><strong>Stock del sistema</strong>: el que muestra hoy la ficha del producto.</span>
+        <span><strong>Según movimientos</strong>: el que resulta de sumar todas las entradas y salidas (Kardex).</span>
+        <span><strong>Según lotes</strong>: el que resulta de sumar lo que hay en cada lote.</span>
+      </div>
 
       <div style={{ display: 'flex', gap: 12, alignItems: 'center', margin: '16px 0' }}>
         <button onClick={scan} disabled={loading}
@@ -109,21 +144,40 @@ const ReconciliationView: React.FC = () => {
       {msg && <div style={{ padding: 10, background: '#fff9db', border: '1px solid #ffe066', borderRadius: 6, marginBottom: 12 }}>{msg}</div>}
 
       {items.length > 0 && (
+        <div style={{ margin: '4px 0 12px' }}>
+          <input
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            placeholder="🔍 Buscar por nombre o SKU…"
+            style={{ width: '100%', maxWidth: 420, padding: '9px 12px', borderRadius: 6, border: '1px solid #ccc' }}
+          />
+          {query && (
+            <span style={{ marginLeft: 10, color: '#666', fontSize: 13 }}>
+              {visibleItems.length} de {items.length} productos
+            </span>
+          )}
+        </div>
+      )}
+
+      {items.length > 0 && (
         <div style={{ overflowX: 'auto' }}>
           <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
             <thead>
               <tr style={{ textAlign: 'left', borderBottom: '2px solid #eee' }}>
                 <th style={{ padding: 8 }}>Producto</th>
-                <th style={{ padding: 8 }}>Tipo</th>
+                <th style={{ padding: 8 }}>Diferencia detectada</th>
                 <th style={{ padding: 8 }}>Almacén</th>
-                <th style={{ padding: 8, textAlign: 'right' }}>Maestro</th>
-                <th style={{ padding: 8, textAlign: 'right' }}>Kardex</th>
-                <th style={{ padding: 8, textAlign: 'right' }}>Lotes</th>
+                <th style={{ padding: 8, textAlign: 'right' }}>Stock del sistema</th>
+                <th style={{ padding: 8, textAlign: 'right' }}>Según movimientos</th>
+                <th style={{ padding: 8, textAlign: 'right' }}>Según lotes</th>
                 <th style={{ padding: 8 }}>Acción</th>
               </tr>
             </thead>
             <tbody>
-              {items.map((it) => {
+              {visibleItems.length === 0 && (
+                <tr><td colSpan={7} style={{ padding: 16, color: '#999' }}>Ningún producto coincide con "{q}".</td></tr>
+              )}
+              {visibleItems.map((it) => {
                 const rows = WH.filter((w) => {
                   const m = it.masterData?.[w] ?? 0, k = it.kardexData?.[w] ?? 0, l = it.lotData?.[w] ?? 0;
                   return !(m === 0 && k === 0 && l === 0); // ocultar almacenes vacíos
@@ -163,20 +217,20 @@ const ReconciliationView: React.FC = () => {
                       <tr>
                         <td colSpan={7} style={{ padding: 0, background: '#fafafa' }}>
                           <div style={{ padding: 12 }}>
-                            <strong style={{ fontSize: 12 }}>Movimientos (Kardex) de {it.sku}</strong>
+                            <strong style={{ fontSize: 12 }}>Movimientos de {it.title} — todas las entradas y salidas</strong>
                             {loadingMovs === it.id && <span style={{ color: '#888', marginLeft: 8 }}>cargando…</span>}
                             {movs[it.id] && (
                               <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12, marginTop: 6 }}>
                                 <thead>
                                   <tr style={{ textAlign: 'left', color: '#666' }}>
-                                    <th style={{ padding: 4 }}>#</th>
+                                    <th style={{ padding: 4 }}>Nº</th>
                                     <th style={{ padding: 4 }}>Fecha</th>
-                                    <th style={{ padding: 4 }}>Tipo</th>
-                                    <th style={{ padding: 4 }}>Concepto</th>
+                                    <th style={{ padding: 4 }}>Movimiento</th>
+                                    <th style={{ padding: 4 }}>Motivo</th>
                                     <th style={{ padding: 4 }}>Almacén</th>
-                                    <th style={{ padding: 4, textAlign: 'right' }}>Cant.</th>
-                                    <th style={{ padding: 4, textAlign: 'right' }}>Prev→Nuevo</th>
-                                    <th style={{ padding: 4 }}>Referencia</th>
+                                    <th style={{ padding: 4, textAlign: 'right' }}>Cantidad</th>
+                                    <th style={{ padding: 4, textAlign: 'right' }}>Stock antes → después</th>
+                                    <th style={{ padding: 4 }}>Documento</th>
                                   </tr>
                                 </thead>
                                 <tbody>
@@ -185,11 +239,11 @@ const ReconciliationView: React.FC = () => {
                                     <tr key={mv.id || i} style={{ borderTop: '1px solid #eee' }}>
                                       <td style={{ padding: 4 }}>{mv.sequenceNumber ?? ''}</td>
                                       <td style={{ padding: 4 }}>{fmtDate(mv.createdAt)}</td>
-                                      <td style={{ padding: 4, color: mv.type === 'in' ? '#2b8a3e' : '#c92a2a' }}>{mv.type}</td>
-                                      <td style={{ padding: 4 }}>{mv.concept}</td>
-                                      <td style={{ padding: 4 }}>{mv.warehouse}</td>
+                                      <td style={{ padding: 4, fontWeight: 600, color: mv.type === 'in' ? '#2b8a3e' : '#c92a2a' }}>{MOV_LABEL[mv.type] || mv.type}</td>
+                                      <td style={{ padding: 4 }}>{CONCEPT_LABEL[mv.concept] || mv.concept}</td>
+                                      <td style={{ padding: 4 }}>{WH_LABEL[mv.warehouse] || mv.warehouse}</td>
                                       <td style={{ padding: 4, textAlign: 'right' }}>{mv.quantity}</td>
-                                      <td style={{ padding: 4, textAlign: 'right', color: '#888' }}>{mv.previousStock}→{mv.newStock}</td>
+                                      <td style={{ padding: 4, textAlign: 'right', color: '#888' }}>{mv.previousStock} → {mv.newStock}</td>
                                       <td style={{ padding: 4, color: '#888' }}>{mv.referenceDocument}</td>
                                     </tr>
                                   ))}
@@ -206,8 +260,9 @@ const ReconciliationView: React.FC = () => {
             </tbody>
           </table>
           <p style={{ color: '#888', fontSize: 12, marginTop: 8 }}>
-            "Corregir" recalcula el stock maestro desde el Kardex (fuente autoritativa). Un descuadre
-            de lotes puede requerir además regularizar lotes en la pantalla de lotes.
+            <strong>Corregir</strong> ajusta el stock del sistema para que coincida con los movimientos
+            (la fuente confiable). Si la diferencia es "Según lotes", además puede que haya que regularizar
+            los lotes en la pantalla <em>Regularizar lotes</em>.
           </p>
         </div>
       )}
