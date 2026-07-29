@@ -12,6 +12,7 @@ import {
   assertDeletableInventoryDoc,
   relId,
   inventoryErrorMessage,
+  envolver,
 } from './inventory-doc-integrity';
 
 const round4 = (val: any) => {
@@ -100,7 +101,7 @@ const InventoryAdjustments: CollectionConfig = {
                 console.log(`[InventoryAdjustments] Kardex generado para producto ${productId}`);
               } catch (err: any) {
                 console.error(`[InventoryAdjustments] CRÍTICO: Error generando Kardex para producto ${productId}:`, err);
-                throw new Error(inventoryErrorMessage(err, productId));
+                throw envolver(inventoryErrorMessage(err, productId), err);
               }
             }
           } catch (fatalErr: any) {
@@ -173,7 +174,7 @@ const InventoryAdjustments: CollectionConfig = {
             await releaseInventoryReversal(req, 'inventory-adjustments', doc.id);
             await restoreStatusRaw(req, 'inventory-adjustments', doc.id, 'completed');
             console.error(`[InventoryAdjustments] CRÍTICO: Error revirtiendo ajuste ${doc.id}:`, err);
-            throw new Error(`Error revirtiendo el ajuste ${doc.id}: ${err.message || 'Desconocido'}`);
+            throw envolver(`Error revirtiendo el ajuste ${doc.id}: ${err.message || 'Desconocido'}`, err);
           }
         }
       }

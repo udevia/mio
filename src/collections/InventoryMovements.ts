@@ -1,5 +1,6 @@
 import { CollectionConfig } from 'payload/types';
 import { crudAccess, loggedInOrCan} from '../access';
+import { reglaNegocio } from './inventory-doc-integrity';
 
 // Función helper para recalcular y persistir en base de datos todos los combos que contienen un producto específico
 const recalculateCombosContainingProduct = async (productId: string, req: any) => {
@@ -129,7 +130,7 @@ const InventoryMovements: CollectionConfig = {
           
           // --- NUEVO: Validaciones previas (Decimals y Positive) ---
           if (moveQty <= 0) {
-            throw new Error('La cantidad del movimiento debe ser mayor a cero.');
+            throw reglaNegocio('La cantidad del movimiento debe ser mayor a cero.');
           }
 
           const productData = await req.payload.findByID({
@@ -139,18 +140,18 @@ const InventoryMovements: CollectionConfig = {
           });
 
           if (!productData) {
-            throw new Error(`Producto ${productId} no encontrado.`);
+            throw reglaNegocio(`Producto ${productId} no encontrado.`);
           }
 
           if (!productData.allowDecimals && !Number.isInteger(moveQty)) {
-            throw new Error(`El producto "${productData.title}" no permite cantidades con decimales.`);
+            throw reglaNegocio(`El producto "${productData.title}" no permite cantidades con decimales.`);
           }
 
           // Validar notas obligatorias para ajustes ANTES de mutar producto/lotes:
           // si esta validación corre después (como antes), un rechazo deja el stock
           // ya modificado sin movimiento persistido (estado parcial sin rastro).
           if (['shrinkage', 'manual_adjustment', 'internal_consumption', 'increase_adjustment', 'decrease_adjustment', 'initial_balance'].includes(data.concept) && !data.notes) {
-            throw new Error('Debe proporcionar una justificación (notas) para los ajustes manuales y mermas.');
+            throw reglaNegocio('Debe proporcionar una justificación (notas) para los ajustes manuales y mermas.');
           }
           // --------------------------------------------------------
 
@@ -190,9 +191,9 @@ const InventoryMovements: CollectionConfig = {
             // Si falla, verificamos si fue por falta de stock o por inexistencia
             const exists = await productModel.exists({ _id: productId });
             if (exists) {
-               throw new Error(`Stock insuficiente en el almacén '${warehouseField}' para procesar la salida de ${Math.abs(moveQty)} unidades del producto '${productData?.title || productId}'.`);
+               throw reglaNegocio(`Stock insuficiente en el almacén '${warehouseField}' para procesar la salida de ${Math.abs(moveQty)} unidades del producto '${productData?.title || productId}'.`);
             }
-            throw new Error(`Producto ${productId} no encontrado o inaccesible para actualizar stock.`);
+            throw reglaNegocio(`Producto ${productId} no encontrado o inaccesible para actualizar stock.`);
           }
 
           // === RECONCILIAR COMBOS REACTIVOS (Fase 68) ===

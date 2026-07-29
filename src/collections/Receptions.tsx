@@ -13,6 +13,8 @@ import {
   assertDocumentLifecycle,
   assertDeletableInventoryDoc,
   relId,
+  reglaNegocio,
+  envolver,
 } from './inventory-doc-integrity';
 
 // Aplica el delta de cantidades recibidas sobre las OC vinculadas (+1 recepción, -1 anulación).
@@ -101,11 +103,11 @@ async function normalizeItemPurchaseOrders(data: any, originalDoc: any, req: any
 
     if (candidatas.length === 0) {
       const ocs = (await Promise.all(docPoIds.map(async (id) => (await loadPo(id))?.poNumber || id))).join(', ');
-      throw new Error(`El producto ${nombre} no pertenece a ninguna de las Órdenes de Compra del documento (${ocs}) (F2-06).`);
+      throw reglaNegocio(`El producto ${nombre} no pertenece a ninguna de las Órdenes de Compra del documento (${ocs}) (F2-06).`);
     }
     // Varias OC del documento piden el mismo producto: no se puede adivinar a cuál
     // imputar lo recibido. Que el cliente lo diga en vez de imputarlo al azar.
-    throw new Error(`El producto ${nombre} aparece en más de una Orden de Compra del documento; indique "sourcePurchaseOrder" en el ítem.`);
+    throw reglaNegocio(`El producto ${nombre} aparece en más de una Orden de Compra del documento; indique "sourcePurchaseOrder" en el ítem.`);
   }
 }
 
@@ -163,7 +165,7 @@ const Receptions: CollectionConfig = {
             const lot = await lotsModel.findOne({ product: productId, lotNumber: item.lotNumber, warehouse: 'RECEPTION' });
             const available = Number(lot?.quantity) || 0;
             if (available < qty) {
-              throw new Error(`No se puede anular la recepción: la mercancía del lote "${item.lotNumber}" ya no está en Recepción (disponible ${available}, se requieren ${qty}). Probablemente ya fue facturada a Sala; anule primero la compra asociada.`);
+              throw reglaNegocio(`No se puede anular la recepción: la mercancía del lote "${item.lotNumber}" ya no está en Recepción (disponible ${available}, se requieren ${qty}). Probablemente ya fue facturada a Sala; anule primero la compra asociada.`);
             }
           }
         }
@@ -178,10 +180,10 @@ const Receptions: CollectionConfig = {
             const price = Number(item.price) || 0;
 
             if (qty <= 0) {
-               throw new Error('La cantidad recibida debe ser mayor a 0 (F2-03).');
+               throw reglaNegocio('La cantidad recibida debe ser mayor a 0 (F2-03).');
             }
             if (price <= 0) {
-               throw new Error('El costo/precio de la factura debe ser mayor a 0 (F2-05).');
+               throw reglaNegocio('El costo/precio de la factura debe ser mayor a 0 (F2-05).');
             }
 
             const productId = typeof item.product === 'object' ? item.product.id : item.product;
@@ -191,13 +193,13 @@ const Receptions: CollectionConfig = {
                // F2-04: Chequeo de decimales
                const prodDoc = await req.payload.findByID({ collection: 'productos', id: productId, depth: 0 }).catch(() => null);
                if (prodDoc && !prodDoc.allowDecimals && !Number.isInteger(qty)) {
-                  throw new Error(`El producto "${prodDoc.title || productId}" no permite cantidades con decimales.`);
+                  throw reglaNegocio(`El producto "${prodDoc.title || productId}" no permite cantidades con decimales.`);
                }
 
                // F2-06 y F2-01: Control cruzado con la OC
                if (poId) {
                  const poDoc = await req.payload.findByID({ collection: 'purchase-orders', id: poId, depth: 0 }).catch(() => null);
-                 if (!poDoc) throw new Error(`Orden de Compra ${poId} no encontrada.`);
+                 if (!poDoc) throw reglaNegocio(`Orden de Compra ${poId} no encontrada.`);
 
                  const poItem = (poDoc.items || []).find((i: any) => {
                     const pId = typeof i.product === 'object' ? i.product.id : i.product;
@@ -206,7 +208,7 @@ const Receptions: CollectionConfig = {
 
                  if (!poItem) {
                     const ref = prodDoc?.title ? `"${prodDoc.title}"` : productId;
-                    throw new Error(`El producto ${ref} no pertenece a la Orden de Compra ${poDoc.poNumber || poId} (F2-06).`);
+                    throw reglaNegocio(`El producto ${ref} no pertenece a la Orden de Compra ${poDoc.poNumber || poId} (F2-06).`);
                  }
 
                  // Si estamos completando, verificamos si no excedemos la OC
@@ -215,7 +217,7 @@ const Receptions: CollectionConfig = {
                     const requested = Number(poItem.quantity) || 0;
                     if (alreadyReceived + qty > requested) {
                        const ref = prodDoc?.title ? `"${prodDoc.title}"` : productId;
-                       throw new Error(`Límite de O.C. alcanzado en ${ref}: ya se recibieron ${alreadyReceived} de ${requested} pedidas en la ${poDoc.poNumber || poId}, quedan ${Math.max(0, requested - alreadyReceived)} por recibir y se intentó cargar ${qty} (F2-01).`);
+                       throw reglaNegocio(`Límite de O.C. alcanzado en ${ref}: ya se recibieron ${alreadyReceived} de ${requested} pedidas en la ${poDoc.poNumber || poId}, quedan ${Math.max(0, requested - alreadyReceived)} por recibir y se intentó cargar ${qty} (F2-01).`);
                     }
                  }
                }
@@ -378,7 +380,7 @@ const Receptions: CollectionConfig = {
             // ya cubre el caso común; esto protege fallos inesperados de Mongo).
             await restoreStatusRaw(req, 'receptions', doc.id, 'completed');
             console.error(`[Receptions] CRÍTICO: Error revirtiendo la recepción ${doc.receptionNumber}:`, err);
-            throw new Error(`No se pudo anular la recepción: ${err.message || 'Desconocido'}`);
+            throw envolver(`No se pudo anular la recepción: ${err.message || 'Desconocido'}`, err);
           }
         }
       }

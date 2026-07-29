@@ -1,4 +1,5 @@
 import { Field } from 'payload/types';
+import { APIError } from 'payload/errors';
 
 // Utilidades compartidas para documentos que aplican inventario (Receptions,
 // InventoryAdjustments, InternalTransfers, Purchases): idempotencia por flag
@@ -99,13 +100,13 @@ export function assertDocumentLifecycle(opts: {
   if (operation !== 'update' || !originalDoc) return;
 
   if (originalDoc.status === 'cancelled') {
-    throw new Error('Documento anulado: no admite más cambios.');
+    throw reglaNegocio('Documento anulado: no admite más cambios.');
   }
   if (originalDoc.status === 'completed' && data.status === 'draft') {
-    throw new Error('Este documento ya aplicó inventario; no puede volver a Borrador. Use "Cancelado" para revertirlo.');
+    throw reglaNegocio('Este documento ya aplicó inventario; no puede volver a Borrador. Use "Cancelado" para revertirlo.');
   }
   if (data.status === 'cancelled' && originalDoc.status !== 'completed') {
-    throw new Error('Solo se puede anular un documento Completado. Un borrador se elimina directamente.');
+    throw reglaNegocio('Solo se puede anular un documento Completado. Un borrador se elimina directamente.');
   }
 
   const processed = Boolean(originalDoc.inventoryProcessedAt) || originalDoc.status === 'completed';
@@ -115,12 +116,12 @@ export function assertDocumentLifecycle(opts: {
     const before = (originalDoc.items || []).map(serializeItem).join('|');
     const after = (data.items || []).map(serializeItem).join('|');
     if (before !== after) {
-      throw new Error('No se pueden modificar los ítems o cantidades de un documento que ya aplicó inventario.');
+      throw reglaNegocio('No se pueden modificar los ítems o cantidades de un documento que ya aplicó inventario.');
     }
   }
   for (const field of frozenFields) {
     if (data[field] !== undefined && data[field] !== originalDoc[field]) {
-      throw new Error(`No se puede modificar "${field}" de un documento que ya aplicó inventario.`);
+      throw reglaNegocio(`No se puede modificar "${field}" de un documento que ya aplicó inventario.`);
     }
   }
 }
@@ -132,7 +133,7 @@ export async function assertDeletableInventoryDoc(req: any, slug: string, id: an
   if (!doc) return;
   const processed = Boolean(doc.inventoryProcessedAt) || doc.status === 'completed';
   if (processed && !doc.inventoryRevertedAt) {
-    throw new Error(`No se puede eliminar ${label} con inventario aplicado. Anúlelo (Cancelado) para revertir el stock y conservar la trazabilidad.`);
+    throw reglaNegocio(`No se puede eliminar ${label} con inventario aplicado. Anúlelo (Cancelado) para revertir el stock y conservar la trazabilidad.`);
   }
 }
 
@@ -149,4 +150,21 @@ export function inventoryErrorMessage(err: any, productId: any, productName?: st
   if (causa) return causa;
   const ref = productName ? `"${productName}"` : String(productId);
   return `No se pudo aplicar el movimiento de inventario del producto ${ref}: causa desconocida.`;
+}
+
+// ========== Status HTTP de los errores de negocio ==========
+// Payload deriva el status de `err.status` (express/middleware/errorHandler:
+// `let status = err.status || 500`). Un `throw new Error` pelado no lo trae, así que
+// una cantidad negativa o un stock insuficiente salían como 500 — un error del cliente
+// reportado como falla del servidor, que además ensucia el monitoreo.
+// `reglaNegocio` marca 400: lo que el usuario puede corregir reenviando otros datos.
+export function reglaNegocio(mensaje: string): APIError {
+  return new APIError(mensaje, 400);
+}
+
+// Para los envoltorios de compensación/rollback: el status lo hereda la CAUSA. Si adentro
+// hubo una regla de negocio (400) el error sigue siendo del cliente; si fue una falla
+// inesperada (sin status) queda en 500, que es lo que debe alertar en monitoreo.
+export function envolver(mensaje: string, causa: any): APIError {
+  return new APIError(mensaje, Number(causa?.status) || 500);
 }

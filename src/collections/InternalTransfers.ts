@@ -10,6 +10,7 @@ import {
   assertDocumentLifecycle,
   assertDeletableInventoryDoc,
   relId,
+  envolver,
 } from './inventory-doc-integrity';
 
 const round4 = (val: any) => {
@@ -164,7 +165,7 @@ const InternalTransfers: CollectionConfig = {
             } catch (revertErr) {
               console.error(`[Transfers] No se pudo devolver el traspaso ${doc.id} a 'draft':`, revertErr);
             }
-            throw new Error(`Error procesando traspaso: ${fatalErr.message}`);
+            throw envolver(`Error procesando traspaso: ${fatalErr.message}`, fatalErr);
           }
         }
 
@@ -253,7 +254,7 @@ const InternalTransfers: CollectionConfig = {
             // el traspaso congelado con el inventario a medio revertir.
             await restoreStatusRaw(req, 'internal-transfers', doc.id, 'completed');
             console.error(`[Transfers] CRÍTICO: Error revirtiendo traspaso ${doc.id}:`, err);
-            throw new Error(`Error revirtiendo el traspaso ${doc.id}: ${err.message}`);
+            throw envolver(`Error revirtiendo el traspaso ${doc.id}: ${err.message}`, err);
           }
         }
       }

@@ -13,6 +13,8 @@ import {
   assertDeletableInventoryDoc,
   relId,
   inventoryErrorMessage,
+  reglaNegocio,
+  envolver,
 } from './inventory-doc-integrity';
 
 // Construye el update de producto. Sin campos addToSet devuelve el $set clásico.
@@ -123,7 +125,7 @@ const Purchases: CollectionConfig = {
             const prod = await productModel.findById(pid);
             const available = Number(prod?.[field]) || 0;
             if (available < need) {
-              throw new Error(`No se puede anular la compra: el producto "${prod?.title || pid}" ya no tiene ${need} unidades en ${originalDoc.warehouse || 'MAIN'} (disponible ${available}). Probablemente ya se vendió; regularice el inventario antes de anular.`);
+              throw reglaNegocio(`No se puede anular la compra: el producto "${prod?.title || pid}" ya no tiene ${need} unidades en ${originalDoc.warehouse || 'MAIN'} (disponible ${available}). Probablemente ya se vendió; regularice el inventario antes de anular.`);
             }
           }
         }
@@ -151,7 +153,7 @@ const Purchases: CollectionConfig = {
              // duplicado es suyo ni dónde mirar, y reintenta a ciegas.
              const yaHecha: any = existingPurchase.docs[0];
              const ref = yaHecha.invoiceNumber ? `factura ${yaHecha.invoiceNumber}` : `compra ${yaHecha.id}`;
-             throw new Error(`Esta Recepción ya fue importada en la ${ref}. No se puede importar dos veces.`);
+             throw reglaNegocio(`Esta Recepción ya fue importada en la ${ref}. No se puede importar dos veces.`);
            }
         }
 
@@ -230,10 +232,10 @@ const Purchases: CollectionConfig = {
             const q = Number(item.quantity) || 0;
             const c = Number(item.unitCost) || 0;
             if (q <= 0) {
-              throw new Error('La cantidad comprada debe ser mayor a 0 en todos los ítems.');
+              throw reglaNegocio('La cantidad comprada debe ser mayor a 0 en todos los ítems.');
             }
             if (c <= 0) {
-              throw new Error('El costo unitario debe ser mayor a 0 en todos los ítems.');
+              throw reglaNegocio('El costo unitario debe ser mayor a 0 en todos los ítems.');
             }
           }
         }
@@ -264,7 +266,7 @@ const Purchases: CollectionConfig = {
             const prod = await req.payload.findByID({ collection: 'productos', id: pid, depth: 0 });
             const available = Number(prod?.stockReception) || 0;
             if (available < need) {
-              throw new Error(
+              throw reglaNegocio(
                 `Stock insuficiente en RECEPCIÓN para "${prod?.title || pid}": requiere ${need}, disponible ${available}. La compra no se puede completar.`
               );
             }
@@ -367,7 +369,7 @@ const Purchases: CollectionConfig = {
               console.log(`[Purchases] Kardex y datos maestros (Costo/Precio/Utilidad) actualizados para ${productId}`);
             } catch (err: any) {
               console.error(`[Purchases] CRÍTICO: Error generando Kardex para producto ${productId}:`, err);
-              throw new Error(inventoryErrorMessage(err, productId));
+              throw envolver(inventoryErrorMessage(err, productId), err);
             }
           }
 
@@ -430,7 +432,7 @@ const Purchases: CollectionConfig = {
               }
             } catch (err: any) {
               console.error(`[Purchases] CRÍTICO: Error creando CxP/Pago:`, err);
-              throw new Error(`Error al generar las cuentas por pagar de esta compra: ${err.message}`);
+              throw envolver(`Error al generar las cuentas por pagar de esta compra: ${err.message}`, err);
             }
           }
           } catch (fatalErr: any) {
@@ -565,7 +567,7 @@ const Purchases: CollectionConfig = {
             await releaseInventoryReversal(req, 'compras', doc.id);
             await restoreStatusRaw(req, 'compras', doc.id, 'completed');
             console.error(`[Purchases] CRÍTICO: Error revirtiendo la compra ${doc.invoiceNumber || doc.id}:`, err);
-            throw new Error(`No se pudo anular la compra: ${err.message || 'Desconocido'}`);
+            throw envolver(`No se pudo anular la compra: ${err.message || 'Desconocido'}`, err);
           }
         }
       }

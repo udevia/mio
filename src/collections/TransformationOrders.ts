@@ -1,6 +1,7 @@
 import { CollectionConfig } from 'payload/types';
 import InventoryTransformer from '../components/InventoryTransformer';
 import { crudAccess } from '../access';
+import { reglaNegocio } from './inventory-doc-integrity';
 
 const TransformationOrders: CollectionConfig = {
   slug: 'transformation-orders',
@@ -25,7 +26,7 @@ const TransformationOrders: CollectionConfig = {
         if (data.status === 'completed') {
            // H-01: No permitir inyectar "completed" al crear un borrador
            if (operation === 'create') {
-             throw new Error('Bloqueo de Seguridad (H-01): No puedes crear una orden directamente como "Completada". Usa el estatus "Pendiente".');
+             throw reglaNegocio('Bloqueo de Seguridad (H-01): No puedes crear una orden directamente como "Completada". Usa el estatus "Pendiente".');
            }
            
            // H-02: Si se está actualizando un borrador, bloquear si no viene del Local API interno
@@ -33,7 +34,7 @@ const TransformationOrders: CollectionConfig = {
              // El router de transformación usa payload.update() SIN req.user / SIN req de express.
              // Si existe req y su payloadAPI no es 'local', significa que es un usuario humano (Admin UI o REST API).
              if (req && req.payloadAPI !== 'local') {
-               throw new Error('Bloqueo de Seguridad (H-02): Prohibido marcar una orden como "Completada" a mano. Debes procesarla con el botón oficial de Transformación para descontar inventario.');
+               throw reglaNegocio('Bloqueo de Seguridad (H-02): Prohibido marcar una orden como "Completada" a mano. Debes procesarla con el botón oficial de Transformación para descontar inventario.');
              }
            }
         }
@@ -45,7 +46,7 @@ const TransformationOrders: CollectionConfig = {
           (data.status === 'processing' || originalDoc?.status === 'processing') &&
           req && req.payloadAPI !== 'local'
         ) {
-          throw new Error('Bloqueo de Seguridad (H-03): el estado "En Proceso" lo gestiona el sistema durante la transformación. Espere a que termine o reintente desde la herramienta.');
+          throw reglaNegocio('Bloqueo de Seguridad (H-03): el estado "En Proceso" lo gestiona el sistema durante la transformación. Espere a que termine o reintente desde la herramienta.');
         }
         return data;
       }

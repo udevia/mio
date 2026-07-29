@@ -2,6 +2,7 @@ import { CollectionConfig } from 'payload/types';
 import PrintOCButton from '../components/PrintOCButton';
 import { crudAccess } from '../access';
 import { nextSequence } from '../services/sequence';
+import { reglaNegocio } from './inventory-doc-integrity';
 
 const round2 = (val: any) => {
   const num = Number(val);
@@ -66,7 +67,7 @@ const PurchaseOrders: CollectionConfig = {
           }).catch(() => null);
           
           if (!supplierExists) {
-            throw new Error(`El proveedor seleccionado ya no existe en la base de datos.`);
+            throw reglaNegocio(`El proveedor seleccionado ya no existe en la base de datos.`);
           }
         }
 
@@ -77,10 +78,10 @@ const PurchaseOrders: CollectionConfig = {
             const cost = Number(item.estimatedCost) || 0;
 
             if (qty <= 0) {
-              throw new Error('La cantidad pedida debe ser mayor a 0 en todos los productos.');
+              throw reglaNegocio('La cantidad pedida debe ser mayor a 0 en todos los productos.');
             }
             if (cost <= 0) {
-              throw new Error('El costo estimado debe ser mayor a 0 en todos los productos.');
+              throw reglaNegocio('El costo estimado debe ser mayor a 0 en todos los productos.');
             }
 
             // Validar que el producto exista
@@ -93,7 +94,7 @@ const PurchaseOrders: CollectionConfig = {
               }).catch(() => null);
               
               if (!productExists) {
-                throw new Error(`Uno de los productos seleccionados ya no existe en la base de datos.`);
+                throw reglaNegocio(`Uno de los productos seleccionados ya no existe en la base de datos.`);
               }
             }
           }
@@ -147,7 +148,7 @@ const PurchaseOrders: CollectionConfig = {
            
            if (originalCheck !== newCheck) {
               if (!data.reasonForChange) {
-                 throw new Error('ATENCIÓN: Se detectó alteración en las líneas o cantidades. Se requiere especificar el Motivo de Modificación.');
+                 throw reglaNegocio('ATENCIÓN: Se detectó alteración en las líneas o cantidades. Se requiere especificar el Motivo de Modificación.');
               }
 
               const hist = data.modificationHistory || originalDoc.modificationHistory || [];

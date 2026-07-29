@@ -11,7 +11,7 @@ import { NewOrderForAdmin } from "../graphics/emails/new-order-admin";
 import { kommoIntegration } from "../services/kommo/kommo-integration";
 import { userCan, can } from "../access";
 import { nextSequence } from "../services/sequence";
-import { inventoryErrorMessage } from "./inventory-doc-integrity";
+import { inventoryErrorMessage, reglaNegocio, envolver } from "./inventory-doc-integrity";
 
 // Utilidades de redondeo para evitar ruido visual
 const round2 = (val: any) => {
@@ -63,7 +63,7 @@ const beforeChangeHook: CollectionBeforeChangeHook = async ({
         const r = Array.isArray(it.product) ? it.product[0] : it.product;
         const pid = String(typeof r === 'object' ? r?.id || r?._id : r);
         if (pid && pid !== 'undefined' && !origIds.has(pid)) {
-          throw new Error('No se pueden agregar productos a una orden ya creada (el inventario no se descargaría). Cree una orden nueva.');
+          throw reglaNegocio('No se pueden agregar productos a una orden ya creada (el inventario no se descargaría). Cree una orden nueva.');
         }
       }
     }
@@ -76,7 +76,7 @@ const beforeChangeHook: CollectionBeforeChangeHook = async ({
         const name = statusDoc?.name?.toLowerCase() || '';
         const isCancellation = name.includes('anulad') || name.includes('cancelad');
         if (!isCancellation) {
-          throw new Error('No se puede reactivar una orden anulada: su inventario ya fue repuesto y no se volvería a descargar. Cree una orden nueva.');
+          throw reglaNegocio('No se puede reactivar una orden anulada: su inventario ya fue repuesto y no se volvería a descargar. Cree una orden nueva.');
         }
       }
     }
@@ -111,14 +111,14 @@ const beforeChangeHook: CollectionBeforeChangeHook = async ({
           const oldUserId = typeof oldOrder.user === 'object' ? (oldOrder.user as any)?.id : oldOrder.user;
           if (currentUser && oldUserId === currentUser) {
             console.warn(`[Orders] BLOQUEO DE IDEMPOTENCIA: Orden duplicada detectada para usuario ${currentUser} ($${orderTotal})`);
-            throw new Error('Ya se ha registrado una orden idéntica en el último minuto. Si no ves tu confirmación, revisa tu historial de pedidos antes de intentar de nuevo.');
+            throw reglaNegocio('Ya se ha registrado una orden idéntica en el último minuto. Si no ves tu confirmación, revisa tu historial de pedidos antes de intentar de nuevo.');
           }
 
           // B. Comparar por DNI (Invoice)
           const oldDni = typeof (oldOrder.invoice as any) === 'object' ? (oldOrder.invoice as any)?.dni : null;
           if (currentDni && oldDni === currentDni) {
             console.warn(`[Orders] BLOQUEO DE IDEMPOTENCIA: Orden duplicada detectada para DNI ${currentDni} ($${orderTotal})`);
-            throw new Error('Ya existe una orden con este monto para el mismo documento de identidad en el último minuto.');
+            throw reglaNegocio('Ya existe una orden con este monto para el mismo documento de identidad en el último minuto.');
           }
         }
       }
@@ -601,19 +601,19 @@ const beforeChangeHook: CollectionBeforeChangeHook = async ({
           // A. Validar Estatus Activo
           if (estatus !== 'active') {
             console.error(`[Orders] VENTA RECHAZADA: El producto ${prod.title} está inactivo o descontinuado (Estatus: ${estatus})`);
-            throw new Error(`El producto "${prod.title}" ya no está disponible para la venta. Por favor, elimínalo de tu carrito.`);
+            throw reglaNegocio(`El producto "${prod.title}" ya no está disponible para la venta. Por favor, elimínalo de tu carrito.`);
           }
 
           // B. Validar Precio Mayor a Cero
           if (precioActual <= 0) {
             console.error(`[Orders] VENTA RECHAZADA: El producto ${prod.title} tiene un precio de cero o menor ($${precioActual})`);
-            throw new Error(`El producto "${prod.title}" no tiene un precio válido. Por favor, elimínalo de tu carrito.`);
+            throw reglaNegocio(`El producto "${prod.title}" no tiene un precio válido. Por favor, elimínalo de tu carrito.`);
           }
 
           // C. Validar Precio nunca inferior al Costo
           if (costoActual > 0 && precioActual < costoActual) {
             console.error(`[Orders] VENTA RECHAZADA: El precio de ${prod.title} ($${precioActual}) es inferior a su costo ($${costoActual})`);
-            throw new Error(`El precio del producto "${prod.title}" no cumple con las políticas de venta. Por favor, actualiza tu carrito.`);
+            throw reglaNegocio(`El precio del producto "${prod.title}" no cumple con las políticas de venta. Por favor, actualiza tu carrito.`);
           }
 
           // D. Validar Existencia
@@ -636,19 +636,19 @@ const beforeChangeHook: CollectionBeforeChangeHook = async ({
                   const compDisp = round4(Number(comp.stockMain) || 0);
                   if (totalReq > compDisp) {
                     console.error(`[Orders] VENTA FALLIDA: Stock de componente insuficiente. Componente: ${comp.title}, Requerido: ${totalReq}, Disponible: ${compDisp}`);
-                    throw new Error(`Lo sentimos, el producto "${comp.title}" (componente de "${prod.title}") ya no tiene stock suficiente en Sala (Requerido: ${totalReq}, Disponible: ${compDisp}). Por favor actualiza tu carrito.`);
+                    throw reglaNegocio(`Lo sentimos, el producto "${comp.title}" (componente de "${prod.title}") ya no tiene stock suficiente en Sala (Requerido: ${totalReq}, Disponible: ${compDisp}). Por favor actualiza tu carrito.`);
                   }
                 }
               }
             }
             console.error(`[Orders] VENTA FALLIDA: Stock insuficiente en SALA para ${prod.title}. Solicitado: ${solicitado}, Disponible: ${disponible}`);
-            throw new Error(`Lo sentimos, el producto "${prod.title}" ya no tiene stock suficiente en Sala (Disponible: ${disponible}). Por favor actualiza tu carrito.`);
+            throw reglaNegocio(`Lo sentimos, el producto "${prod.title}" ya no tiene stock suficiente en Sala (Disponible: ${disponible}). Por favor actualiza tu carrito.`);
           }
 
           // E. Validar Coherencia de Precio (para evitar ventas con precios viejos congelados en el carrito)
           if (precioCarrito !== precioActual) {
             console.warn(`[Orders] VENTA RECHAZADA: Cambio de precio en ${prod.title}. DB: ${precioActual}, Carrito: ${precioCarrito}`);
-            throw new Error(`El precio del producto "${prod.title}" ha cambiado de $${precioCarrito} a $${precioActual}. Por favor refresca tu carrito.`);
+            throw reglaNegocio(`El precio del producto "${prod.title}" ha cambiado de $${precioCarrito} a $${precioActual}. Por favor refresca tu carrito.`);
           }
         }
       }
@@ -679,10 +679,10 @@ const beforeChangeHook: CollectionBeforeChangeHook = async ({
         });
 
         if (pendingCxC.docs.length > 0) {
-          throw new Error('El cliente tiene facturas pendientes por pagar. Debe conciliar la deuda anterior para emitir un nuevo crédito.');
+          throw reglaNegocio('El cliente tiene facturas pendientes por pagar. Debe conciliar la deuda anterior para emitir un nuevo crédito.');
         }
       } else {
-        throw new Error('No se puede emitir un crédito sin un cliente (usuario) válido.');
+        throw reglaNegocio('No se puede emitir un crédito sin un cliente (usuario) válido.');
       }
       return data;
     }
@@ -697,7 +697,7 @@ const beforeChangeHook: CollectionBeforeChangeHook = async ({
       for (const p of data.bankInfo) {
         if (p.transaction && p.transaction.trim().length > 0) {
           if (p.transaction.trim().length < 6) {
-            throw new Error(`La referencia de transacción bancaria '${p.transaction}' es insuficiente. Debe tener al menos 6 dígitos.`);
+            throw reglaNegocio(`La referencia de transacción bancaria '${p.transaction}' es insuficiente. Debe tener al menos 6 dígitos.`);
           }
           totalPaidBs += Number(p.amount) || 0;
         }
@@ -744,7 +744,7 @@ const beforeChangeHook: CollectionBeforeChangeHook = async ({
         const missingUsd = (Number(missingBs) / activeRateForUSD).toFixed(2);
         const errorMsg = `Pago insuficiente. Neto: Bs ${netPaidBs.toFixed(2)}, Requerido: Bs ${orderTotalBs.toFixed(2)}. Faltan Bs ${missingBs}`;
         console.error(`[Orders] ERROR DE VALIDACIÓN: ${errorMsg}`);
-        throw new Error(`El pago neto recibido (Bs ${netPaidBs.toFixed(2)}) es insuficiente. Faltan Bs ${missingBs} (aprox. $${missingUsd}) para completar los Bs ${orderTotalBs.toFixed(2)} requeridos.`);
+        throw reglaNegocio(`El pago neto recibido (Bs ${netPaidBs.toFixed(2)}) es insuficiente. Faltan Bs ${missingBs} (aprox. $${missingUsd}) para completar los Bs ${orderTotalBs.toFixed(2)} requeridos.`);
       }
 
       if (netPaidBs > (orderTotalBs + 0.50)) {
@@ -752,7 +752,7 @@ const beforeChangeHook: CollectionBeforeChangeHook = async ({
         const excessUsd = (Number(excessBs) / activeRateForUSD).toFixed(2);
         const errorMsg = `Pago excedente. Neto: Bs ${netPaidBs.toFixed(2)}, Requerido: Bs ${orderTotalBs.toFixed(2)}. Sobran Bs ${excessBs}`;
         console.error(`[Orders] ERROR DE VALIDACIÓN: ${errorMsg}`);
-        throw new Error(`El pago neto recibido (Bs ${netPaidBs.toFixed(2)}) es superior al total de la orden. Por favor, registre el vuelto de Bs ${excessBs} (aprox. $${excessUsd}) para cuadrar la caja.`);
+        throw reglaNegocio(`El pago neto recibido (Bs ${netPaidBs.toFixed(2)}) es superior al total de la orden. Por favor, registre el vuelto de Bs ${excessBs} (aprox. $${excessUsd}) para cuadrar la caja.`);
       }
     }
     console.log(`[Orders] Validación de pago exitosa.`);
@@ -938,7 +938,7 @@ const afterChangeHook: CollectionAfterChangeHook = async ({
         } catch (kardexErr: any) {
           console.error(`[Orders] CRÍTICO: Error registrando salida de inventario Kardex para ${productId}:`, kardexErr);
           // Propagar el error para detener el proceso y, si hay sesión, hacer rollback de la orden
-          throw new Error(inventoryErrorMessage(kardexErr, productId));
+          throw envolver(inventoryErrorMessage(kardexErr, productId), kardexErr);
         }
       }
     } else {
@@ -1112,7 +1112,7 @@ const afterChangeHook: CollectionAfterChangeHook = async ({
                 }
               } catch (anulacionErr: any) {
                 console.error(`[Orders] CRÍTICO: Error al revertir inventario por anulación. Prod: ${productId}`, anulacionErr);
-                throw new Error(`Error revirtiendo inventario del producto ${productId}: ${anulacionErr.message}`);
+                throw envolver(`Error revirtiendo inventario del producto ${productId}: ${anulacionErr.message}`, anulacionErr);
               }
             }
             } catch (revertErr) {
@@ -1267,7 +1267,7 @@ const beforeDeleteHook: CollectionBeforeDeleteHook = async ({
       }
     }
     // Lanzar error para que la eliminación falle de forma segura si no se puede garantizar el kardex
-    throw new Error(`No se pudo eliminar la orden porque falló la actualización del inventario: ${error.message}`);
+    throw envolver(`No se pudo eliminar la orden porque falló la actualización del inventario: ${error.message}`, error);
   }
 };
 
