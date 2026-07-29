@@ -97,7 +97,13 @@ describe('Receptions beforeChange — validaciones', () => {
       });
 
     it('aplica el límite F2-01 sin sourcePurchaseOrder en el ítem', async () => {
-      const payload = payloadConOC({ items: [{ product: 'p1', quantity: 44, receivedQuantity: 0 }] });
+      const payload = makeMockPayload({
+        findByID: jest.fn().mockImplementation(({ collection }: any) =>
+          collection === 'productos'
+            ? Promise.resolve({ allowDecimals: true, title: 'Pasta' })
+            : Promise.resolve({ poNumber: 'OC-2', items: [{ product: 'p1', quantity: 44, receivedQuantity: 2 }] })
+        ),
+      });
       await expect(
         run(
           {
@@ -107,7 +113,7 @@ describe('Receptions beforeChange — validaciones', () => {
           },
           { payload, originalDoc: { status: 'draft' } }
         )
-      ).rejects.toThrow('Límite de O.C. alcanzado');
+      ).rejects.toThrow('Límite de O.C. alcanzado en "Pasta": ya se recibieron 2 de 44 pedidas en la OC-2, quedan 42 por recibir y se intentó cargar 50 (F2-01).');
     });
 
     it('rellena sourcePurchaseOrder para que la OC se descuente', async () => {
@@ -133,11 +139,17 @@ describe('Receptions beforeChange — validaciones', () => {
       expect(explicito.items[0].sourcePurchaseOrder).toBe('ocX');
     });
 
-    it('rechaza un producto que no está en ninguna OC del documento (F2-06)', async () => {
-      const payload = payloadConOC({ items: [{ product: 'otro', quantity: 5 }] });
+    it('rechaza un producto que no está en ninguna OC del documento, nombrandolo (F2-06)', async () => {
+      const payload = makeMockPayload({
+        findByID: jest.fn().mockImplementation(({ collection }: any) =>
+          collection === 'productos'
+            ? Promise.resolve({ allowDecimals: true, title: 'Salsa' })
+            : Promise.resolve({ poNumber: 'OC-9', items: [{ product: 'otro', quantity: 5 }] })
+        ),
+      });
       await expect(
         run({ purchaseOrder: ['oc1'], items: [{ product: 'p1', quantityReceived: 1, price: 2 }] }, { payload })
-      ).rejects.toThrow('no pertenece a ninguna de las Órdenes de Compra');
+      ).rejects.toThrow('El producto "Salsa" no pertenece a ninguna de las Órdenes de Compra del documento (OC-9)');
     });
 
     it('rechaza cuando el producto está en más de una OC del documento', async () => {

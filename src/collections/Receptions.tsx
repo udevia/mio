@@ -91,13 +91,21 @@ async function normalizeItemPurchaseOrders(data: any, originalDoc: any, req: any
 
     if (candidatas.length === 1) {
       item.sourcePurchaseOrder = candidatas[0];
-    } else if (candidatas.length === 0) {
-      throw new Error(`El producto ${productId} no pertenece a ninguna de las Órdenes de Compra del documento (F2-06).`);
-    } else {
-      // Varias OC del documento piden el mismo producto: no se puede adivinar a cuál
-      // imputar lo recibido. Que el cliente lo diga en vez de imputarlo al azar.
-      throw new Error(`El producto ${productId} aparece en más de una Orden de Compra del documento; indique "sourcePurchaseOrder" en el ítem.`);
+      continue;
     }
+
+    // Nombrar el producto, no su id: con el id el operador no distingue si se equivocó
+    // de artículo o de orden, y reintenta a ciegas. Solo se consulta al fallar.
+    const prod = await req.payload.findByID({ collection: 'productos', id: productId, depth: 0 }).catch(() => null);
+    const nombre = prod?.title ? `"${prod.title}"` : `${productId}`;
+
+    if (candidatas.length === 0) {
+      const ocs = (await Promise.all(docPoIds.map(async (id) => (await loadPo(id))?.poNumber || id))).join(', ');
+      throw new Error(`El producto ${nombre} no pertenece a ninguna de las Órdenes de Compra del documento (${ocs}) (F2-06).`);
+    }
+    // Varias OC del documento piden el mismo producto: no se puede adivinar a cuál
+    // imputar lo recibido. Que el cliente lo diga en vez de imputarlo al azar.
+    throw new Error(`El producto ${nombre} aparece en más de una Orden de Compra del documento; indique "sourcePurchaseOrder" en el ítem.`);
   }
 }
 
@@ -197,7 +205,8 @@ const Receptions: CollectionConfig = {
                  });
 
                  if (!poItem) {
-                    throw new Error(`El producto no pertenece a la Orden de Compra asociada (F2-06).`);
+                    const ref = prodDoc?.title ? `"${prodDoc.title}"` : productId;
+                    throw new Error(`El producto ${ref} no pertenece a la Orden de Compra ${poDoc.poNumber || poId} (F2-06).`);
                  }
 
                  // Si estamos completando, verificamos si no excedemos la OC
@@ -205,7 +214,8 @@ const Receptions: CollectionConfig = {
                     const alreadyReceived = Number(poItem.receivedQuantity) || 0;
                     const requested = Number(poItem.quantity) || 0;
                     if (alreadyReceived + qty > requested) {
-                       throw new Error(`Límite de O.C. alcanzado. Intentó recibir ${alreadyReceived + qty} en total, pero el pedido fue de solo ${requested} unidades (F2-01).`);
+                       const ref = prodDoc?.title ? `"${prodDoc.title}"` : productId;
+                       throw new Error(`Límite de O.C. alcanzado en ${ref}: ya se recibieron ${alreadyReceived} de ${requested} pedidas en la ${poDoc.poNumber || poId}, quedan ${Math.max(0, requested - alreadyReceived)} por recibir y se intentó cargar ${qty} (F2-01).`);
                     }
                  }
                }
