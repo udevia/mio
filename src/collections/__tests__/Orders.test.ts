@@ -1039,7 +1039,7 @@ describe('Orders — afterChange create', () => {
     const { req } = setup({
       findByID: async () => ({ isCombo: false }),
       create: async ({ collection }: any) => {
-        if (collection === 'inventory-movements') throw new Error('kx fail');
+        if (collection === 'inventory-movements') throw new Error('Stock insuficiente en MAIN.');
         return { id: 'x' };
       },
     });
@@ -1049,7 +1049,8 @@ describe('Orders — afterChange create', () => {
         req,
         operation: 'create',
       })
-    ).rejects.toThrow(/Error reservando inventario/);
+    // Sin prefijo de ObjectId: el mensaje del motor llega intacto al operador.
+    ).rejects.toThrow('Stock insuficiente en MAIN.');
   });
 
   it('CxC: crea cuenta por cobrar en venta a crédito (vendedor relationTo)', async () => {

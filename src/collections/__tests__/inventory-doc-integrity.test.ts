@@ -4,6 +4,7 @@ import {
   restoreStatusRaw,
   assertDeletableInventoryDoc,
   inventoryIntegrityFields,
+  inventoryErrorMessage,
 } from '../inventory-doc-integrity';
 import { makeMockPayload, makeReq } from '../../__tests__/helpers';
 
@@ -47,5 +48,25 @@ describe('inventory-doc-integrity — campos', () => {
       expect(field.admin.condition({})).toBe(false);
       expect(field.admin.condition(undefined)).toBe(false);
     }
+  });
+});
+
+describe('inventoryErrorMessage — no repite el producto', () => {
+  it('deja pasar el mensaje del motor tal cual (ya nombra producto y almacen)', () => {
+    const err = new Error("Stock insuficiente en el almacen 'MAIN' para procesar la salida de 999 unidades del producto 'VINAGRE HEINZ 500ML'.");
+    const msg = inventoryErrorMessage(err, '654a8f868fd905152cf8ff45');
+    expect(msg).toBe(err.message);
+    // El ObjectId NO debe aparecer: prefijarlo repetia el producto y volvia el
+    // mensaje ilegible para el operador.
+    expect(msg).not.toContain('654a8f868fd905152cf8ff45');
+  });
+
+  it('sin mensaje utilizable, nombra el producto y avisa que la causa se desconoce', () => {
+    expect(inventoryErrorMessage(null, 'p1', 'Vinagre')).toBe(
+      'No se pudo aplicar el movimiento de inventario del producto "Vinagre": causa desconocida.'
+    );
+    expect(inventoryErrorMessage({ message: '   ' }, 'p1')).toBe(
+      'No se pudo aplicar el movimiento de inventario del producto p1: causa desconocida.'
+    );
   });
 });

@@ -138,3 +138,15 @@ export async function assertDeletableInventoryDoc(req: any, slug: string, id: an
 
 // Extrae el id de una relación que puede venir poblada u plana.
 export const relId = (ref: any): any => (typeof ref === 'object' && ref !== null ? ref.id || ref._id : ref);
+
+// Mensaje de error de un movimiento de inventario que falló, para el operador.
+// Los errores que vienen del motor (stock insuficiente, decimales no permitidos) YA
+// nombran el producto y el almacén; prefijarles el ObjectId los repetía y los volvía
+// ilegibles ("...del producto 654a8f...: ...del producto 'VINAGRE HEINZ 500ML'").
+// El id sigue quedando en el console.error de cada colección, que es donde sirve.
+export function inventoryErrorMessage(err: any, productId: any, productName?: string): string {
+  const causa = String(err?.message || '').trim();
+  if (causa) return causa;
+  const ref = productName ? `"${productName}"` : String(productId);
+  return `No se pudo aplicar el movimiento de inventario del producto ${ref}: causa desconocida.`;
+}

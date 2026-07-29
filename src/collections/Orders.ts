@@ -11,6 +11,7 @@ import { NewOrderForAdmin } from "../graphics/emails/new-order-admin";
 import { kommoIntegration } from "../services/kommo/kommo-integration";
 import { userCan, can } from "../access";
 import { nextSequence } from "../services/sequence";
+import { inventoryErrorMessage } from "./inventory-doc-integrity";
 
 // Utilidades de redondeo para evitar ruido visual
 const round2 = (val: any) => {
@@ -937,7 +938,7 @@ const afterChangeHook: CollectionAfterChangeHook = async ({
         } catch (kardexErr: any) {
           console.error(`[Orders] CRÍTICO: Error registrando salida de inventario Kardex para ${productId}:`, kardexErr);
           // Propagar el error para detener el proceso y, si hay sesión, hacer rollback de la orden
-          throw new Error(`Error reservando inventario del producto ${productId}: ${kardexErr.message || 'Desconocido'}`);
+          throw new Error(inventoryErrorMessage(kardexErr, productId));
         }
       }
     } else {

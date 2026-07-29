@@ -298,7 +298,8 @@ describe('InternalTransfers — validaciones de campos', () => {
   it('items.quantity rechaza <= 0 y redondea', () => {
     const items = findField(InternalTransfers, 'items');
     const qty = (items.fields[0].fields as any[]).find((f) => f.name === 'quantity');
-    expect(qty.validate(0)).toBe('La cantidad debe ser mayor estricto a 0. No se permiten traspasos vacíos.');
+    expect(qty.validate(0)).toBe('La cantidad a traspasar debe ser mayor a 0 (se recibio 0). No se permiten traspasos vacios.');
+    expect(qty.validate(-5)).toBe('La cantidad a traspasar debe ser mayor a 0 (se recibio -5). No se permiten traspasos vacios.');
     expect(qty.validate(5)).toBe(true);
     expect(qty.hooks.beforeChange[0]({ value: 3.00001 })).toBe(3);
   });

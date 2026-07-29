@@ -102,7 +102,7 @@ describe('InventoryAdjustments — afterChange (genera Kardex)', () => {
 
   it('propaga error si falla la creación de Kardex, libera el lock y vuelve a draft', async () => {
     const { payload, selfModel } = makeAdjPayload({
-      create: jest.fn().mockRejectedValue(new Error('stock')),
+      create: jest.fn().mockRejectedValue(new Error("Stock insuficiente en el almacen 'MAIN' para procesar la salida de 999 unidades del producto 'VINAGRE HEINZ 500ML'.")),
     });
     await expect(
       afterChange({
@@ -111,7 +111,9 @@ describe('InventoryAdjustments — afterChange (genera Kardex)', () => {
         operation: 'update',
         req: makeReq(payload),
       })
-    ).rejects.toThrow('Error reservando inventario del producto p1: stock');
+    // El mensaje del motor pasa TAL CUAL: ya nombra el producto y el almacen, y
+    // prefijarle el ObjectId lo repetia ("...del producto p1: ...del producto 'VINAGRE'").
+    ).rejects.toThrow("Stock insuficiente en el almacen 'MAIN' para procesar la salida de 999 unidades del producto 'VINAGRE HEINZ 500ML'.");
     expect(selfModel.updateOne).toHaveBeenCalledWith({ _id: 'adj3' }, { $set: { inventoryProcessedAt: null } });
     expect(selfModel.updateOne).toHaveBeenCalledWith({ _id: 'adj3' }, { $set: { status: 'draft' } });
   });
@@ -247,8 +249,9 @@ describe('InventoryAdjustments — validaciones de campos', () => {
   it('items.quantity rechaza <= 0 y acepta > 0', () => {
     const items = findField(InventoryAdjustments, 'items');
     const qty = (items.fields[0].fields as any[]).find((f) => f.name === 'quantity');
-    expect(qty.validate(0)).toBe('La cantidad debe ser estrictamente mayor a 0.');
-    expect(qty.validate(-1)).toBe('La cantidad debe ser estrictamente mayor a 0.');
+    expect(qty.validate(0)).toBe('La cantidad a ajustar debe ser mayor a 0 (se recibio 0).');
+    expect(qty.validate(-1)).toBe('La cantidad a ajustar debe ser mayor a 0 (se recibio -1).');
+    expect(qty.validate(undefined as any)).toBe('La cantidad a ajustar debe ser mayor a 0 (se recibio vacio).');
     expect(qty.validate(3)).toBe(true);
     // hook beforeChange del campo redondea
     expect(qty.hooks.beforeChange[0]({ value: 2.111159 })).toBeCloseTo(2.1112, 4);

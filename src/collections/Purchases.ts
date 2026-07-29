@@ -12,6 +12,7 @@ import {
   assertDocumentLifecycle,
   assertDeletableInventoryDoc,
   relId,
+  inventoryErrorMessage,
 } from './inventory-doc-integrity';
 
 // Construye el update de producto. Sin campos addToSet devuelve el $set clásico.
@@ -366,7 +367,7 @@ const Purchases: CollectionConfig = {
               console.log(`[Purchases] Kardex y datos maestros (Costo/Precio/Utilidad) actualizados para ${productId}`);
             } catch (err: any) {
               console.error(`[Purchases] CRÍTICO: Error generando Kardex para producto ${productId}:`, err);
-              throw new Error(`Error reservando inventario del producto ${productId}: ${err.message || 'Desconocido'}`);
+              throw new Error(inventoryErrorMessage(err, productId));
             }
           }
 

@@ -11,6 +11,7 @@ import {
   assertDocumentLifecycle,
   assertDeletableInventoryDoc,
   relId,
+  inventoryErrorMessage,
 } from './inventory-doc-integrity';
 
 const round4 = (val: any) => {
@@ -99,7 +100,7 @@ const InventoryAdjustments: CollectionConfig = {
                 console.log(`[InventoryAdjustments] Kardex generado para producto ${productId}`);
               } catch (err: any) {
                 console.error(`[InventoryAdjustments] CRÍTICO: Error generando Kardex para producto ${productId}:`, err);
-                throw new Error(`Error reservando inventario del producto ${productId}: ${err.message || 'Desconocido'}`);
+                throw new Error(inventoryErrorMessage(err, productId));
               }
             }
           } catch (fatalErr: any) {
@@ -306,7 +307,10 @@ const InventoryAdjustments: CollectionConfig = {
               min: 0,
               label: 'Cantidad a ajustar',
               validate: (value) => {
-                if (value <= 0) return 'La cantidad debe ser estrictamente mayor a 0.';
+                // Decir el valor recibido: Payload envuelve esto en un
+                // "The following field is invalid: items.N.quantity" que por si solo
+                // no dice que estuvo mal.
+                if (!(value > 0)) return `La cantidad a ajustar debe ser mayor a 0 (se recibio ${value ?? 'vacio'}).`;
                 return true;
               },
               hooks: {
