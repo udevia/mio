@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { toast } from 'react-toastify';
 import './ReceptionTool.css'; // Reutilizamos base de estilos para consistencia
+import { apiErrorMessage } from './apiErrorMessage';
 
 const PurchaseTool: React.FC = () => {
     const [receptions, setReceptions] = useState<any[]>([]);
@@ -170,8 +171,8 @@ const PurchaseTool: React.FC = () => {
                 window.open(`/api/print/purchase/${data.doc.id}`, '_blank');
                 location.reload();
             } else {
-                const err = await res.json();
-                alert(`❌ Error: ${err.message || 'No se pudo guardar la compra'}`);
+                const err = await res.json().catch(() => null);
+                alert(`❌ Error: ${apiErrorMessage(err, 'No se pudo guardar la compra')}`);
             }
         } catch (err) {
             alert("Error crítico de conexión.");

@@ -65,6 +65,33 @@ describe('Purchases beforeChange — validación al completar', () => {
     ).rejects.toThrow('La cantidad comprada debe ser mayor a 0 en todos los ítems.');
   });
 
+  it('al bloquear una recepción ya importada, nombra la factura que la consumió', async () => {
+    const payload = makeMockPayload();
+    // La compra existente que ya usó la recepción.
+    payload.find = jest.fn().mockResolvedValue({ docs: [{ id: 'c9', invoiceNumber: 'F-100' }] });
+    await expect(
+      beforeChange({
+        data: { status: 'completed', receptionSource: 'r1', items: [{ product: 'p1', quantity: 1, unitCost: 5 }] },
+        originalDoc: { id: 'c1', status: 'draft' },
+        operation: 'update',
+        req: makeReq(payload),
+      })
+    ).rejects.toThrow('ya fue importada en la factura F-100');
+  });
+
+  it('si la compra previa no tiene número de factura, cae a su id', async () => {
+    const payload = makeMockPayload();
+    payload.find = jest.fn().mockResolvedValue({ docs: [{ id: 'c9' }] });
+    await expect(
+      beforeChange({
+        data: { status: 'completed', receptionSource: { id: 'r1' }, items: [{ product: 'p1', quantity: 1, unitCost: 5 }] },
+        originalDoc: { id: 'c1', status: 'draft' },
+        operation: 'update',
+        req: makeReq(payload),
+      })
+    ).rejects.toThrow('ya fue importada en la compra c9');
+  });
+
   it('no valida cantidad/costo si sigue en borrador', async () => {
     const payload = makeMockPayload();
     const req = makeReq(payload);

@@ -146,7 +146,11 @@ const Purchases: CollectionConfig = {
            });
 
            if (existingPurchase.docs.length > 0 && existingPurchase.docs[0].id !== originalDoc?.id) {
-             throw new Error('Esta Recepción ya fue importada en otra Compra/Factura. No se puede importar dos veces.');
+             // Nombrar la compra que ya la consumió: sin eso el operador no sabe si el
+             // duplicado es suyo ni dónde mirar, y reintenta a ciegas.
+             const yaHecha: any = existingPurchase.docs[0];
+             const ref = yaHecha.invoiceNumber ? `factura ${yaHecha.invoiceNumber}` : `compra ${yaHecha.id}`;
+             throw new Error(`Esta Recepción ya fue importada en la ${ref}. No se puede importar dos veces.`);
            }
         }
 

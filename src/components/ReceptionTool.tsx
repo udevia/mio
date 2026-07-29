@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useConfig } from 'payload/components/utilities';
 import './ReceptionTool.css';
+import { apiErrorMessage } from './apiErrorMessage';
 
 const ReceptionTool: React.FC = () => {
   const [purchaseOrders, setPurchaseOrders] = useState<any[]>([]);
@@ -206,9 +207,8 @@ const ReceptionTool: React.FC = () => {
         
         fetchPurchaseOrders();
       } else {
-        const errorData = await receptionRes.json();
-        const msg = errorData.errors ? errorData.errors.map((e: any) => e.message).join(', ') : (errorData.message || 'Error desconocido');
-        alert(`❌ Error del Servidor: ${msg}`);
+        const errorData = await receptionRes.json().catch(() => null);
+        alert(`❌ Error del Servidor: ${apiErrorMessage(errorData)}`);
       }
     } catch (err) { 
         alert("Error crítico de red o conexión."); 
