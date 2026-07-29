@@ -84,6 +84,90 @@ describe('Receptions beforeChange — validaciones', () => {
     ).rejects.toThrow('no encontrada');
   });
 
+  // Regresión: por API el vínculo con la OC llega SOLO en el `purchaseOrder` del
+  // documento (la vista es la que rellena `sourcePurchaseOrder` por ítem). Sin
+  // normalizar, F2-01/F2-06 y el descuento de la OC se saltaban y se podía recibir
+  // ilimitadamente contra la misma orden cambiando el receptionNumber.
+  describe('vínculo con la OC tomado del documento (forma de la API)', () => {
+    const payloadConOC = (poDoc: any) =>
+      makeMockPayload({
+        findByID: jest.fn().mockImplementation(({ collection }: any) =>
+          collection === 'productos' ? Promise.resolve({ allowDecimals: true }) : Promise.resolve(poDoc)
+        ),
+      });
+
+    it('aplica el límite F2-01 sin sourcePurchaseOrder en el ítem', async () => {
+      const payload = payloadConOC({ items: [{ product: 'p1', quantity: 44, receivedQuantity: 0 }] });
+      await expect(
+        run(
+          {
+            status: 'completed',
+            purchaseOrder: ['oc1'],
+            items: [{ product: 'p1', quantityReceived: 50, price: 1.5 }],
+          },
+          { payload, originalDoc: { status: 'draft' } }
+        )
+      ).rejects.toThrow('Límite de O.C. alcanzado');
+    });
+
+    it('rellena sourcePurchaseOrder para que la OC se descuente', async () => {
+      const payload = payloadConOC({ items: [{ product: 'p1', quantity: 44, receivedQuantity: 0 }] });
+      const data: any = {
+        status: 'completed',
+        purchaseOrder: ['oc1'],
+        items: [{ product: 'p1', quantityReceived: 10, price: 1.5 }],
+      };
+      await run(data, { payload, originalDoc: { status: 'draft' } });
+      expect(data.items[0].sourcePurchaseOrder).toBe('oc1');
+    });
+
+    it('acepta el purchaseOrder como escalar y no pisa el que ya viene en el ítem', async () => {
+      const payload = payloadConOC({ items: [{ product: 'p1', quantity: 44, receivedQuantity: 0 }] });
+      const escalar: any = { purchaseOrder: 'oc1', items: [{ product: 'p1', quantityReceived: 1, price: 2 }] };
+      await run(escalar, { payload });
+      expect(escalar.items[0].sourcePurchaseOrder).toBe('oc1');
+
+      const explicito: any = { purchaseOrder: ['oc1'], items: [{ product: 'p1', quantityReceived: 1, price: 2, sourcePurchaseOrder: 'ocX' }] };
+      const payloadX = payloadConOC({ items: [{ product: 'p1', quantity: 44, receivedQuantity: 0 }] });
+      await run(explicito, { payload: payloadX });
+      expect(explicito.items[0].sourcePurchaseOrder).toBe('ocX');
+    });
+
+    it('rechaza un producto que no está en ninguna OC del documento (F2-06)', async () => {
+      const payload = payloadConOC({ items: [{ product: 'otro', quantity: 5 }] });
+      await expect(
+        run({ purchaseOrder: ['oc1'], items: [{ product: 'p1', quantityReceived: 1, price: 2 }] }, { payload })
+      ).rejects.toThrow('no pertenece a ninguna de las Órdenes de Compra');
+    });
+
+    it('rechaza cuando el producto está en más de una OC del documento', async () => {
+      const payload = makeMockPayload({
+        findByID: jest.fn().mockImplementation(({ collection }: any) =>
+          collection === 'productos'
+            ? Promise.resolve({ allowDecimals: true })
+            : Promise.resolve({ items: [{ product: 'p1', quantity: 10 }] })
+        ),
+      });
+      await expect(
+        run({ purchaseOrder: ['oc1', 'oc2'], items: [{ product: 'p1', quantityReceived: 1, price: 2 }] }, { payload })
+      ).rejects.toThrow('más de una Orden de Compra');
+    });
+
+    it('toma el purchaseOrder del originalDoc en un update parcial', async () => {
+      const payload = payloadConOC({ items: [{ product: 'p1', quantity: 44, receivedQuantity: 0 }] });
+      const data: any = { items: [{ product: 'p1', quantityReceived: 2, price: 2 }] };
+      await run(data, { payload, operation: 'update', originalDoc: { status: 'draft', purchaseOrder: ['oc1'] } });
+      expect(data.items[0].sourcePurchaseOrder).toBe('oc1');
+    });
+
+    it('sin OC en el documento ni en el ítem, no inventa vínculo', async () => {
+      const payload = payloadConOC(null);
+      const data: any = { items: [{ product: 'p1', quantityReceived: 1, price: 2 }] };
+      await run(data, { payload });
+      expect(data.items[0].sourcePurchaseOrder).toBeUndefined();
+    });
+  });
+
   it('rechaza recibir más de lo pedido al completar (F2-01)', async () => {
     const payload = makeMockPayload({
       findByID: jest.fn().mockImplementation(({ collection }: any) =>

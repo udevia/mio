@@ -59,6 +59,48 @@ async function applyReceivedDeltaToPurchaseOrders(req: any, poUpdates: Record<st
   }
 }
 
+// El vínculo real con la OC vive en CADA ÍTEM (`sourcePurchaseOrder`): de ahí salen el
+// límite de sobre-recepción (F2-01), el chequeo de pertenencia (F2-06) y el descuento de
+// la OC (buildPoUpdates). La vista de recepción lo rellena, pero un POST directo a
+// /api/receptions puede traer solo el `purchaseOrder` del documento — y entonces los tres
+// se saltaban en silencio: stock cargado, OC intacta y recepciones ilimitadas contra la
+// misma orden con solo cambiar el receptionNumber. Se resuelve acá, antes de los guards.
+async function normalizeItemPurchaseOrders(data: any, originalDoc: any, req: any) {
+  const raw = data.purchaseOrder ?? originalDoc?.purchaseOrder;
+  const docPoIds: string[] = (Array.isArray(raw) ? raw : [raw]).map(relId).filter(Boolean);
+  if (!docPoIds.length) return;
+
+  const cache = new Map<string, any>();
+  const loadPo = async (poId: string) => {
+    if (!cache.has(poId)) {
+      cache.set(poId, await req.payload.findByID({ collection: 'purchase-orders', id: poId, depth: 0 }).catch(() => null));
+    }
+    return cache.get(poId);
+  };
+
+  for (const item of data.items) {
+    if (relId(item.sourcePurchaseOrder)) continue; // ya viene explícito (vista o update)
+    const productId = relId(item.product);
+    if (!productId) continue;
+
+    const candidatas: string[] = [];
+    for (const poId of docPoIds) {
+      const po = await loadPo(poId);
+      if ((po?.items || []).some((i: any) => relId(i.product) === productId)) candidatas.push(poId);
+    }
+
+    if (candidatas.length === 1) {
+      item.sourcePurchaseOrder = candidatas[0];
+    } else if (candidatas.length === 0) {
+      throw new Error(`El producto ${productId} no pertenece a ninguna de las Órdenes de Compra del documento (F2-06).`);
+    } else {
+      // Varias OC del documento piden el mismo producto: no se puede adivinar a cuál
+      // imputar lo recibido. Que el cliente lo diga en vez de imputarlo al azar.
+      throw new Error(`El producto ${productId} aparece en más de una Orden de Compra del documento; indique "sourcePurchaseOrder" en el ítem.`);
+    }
+  }
+}
+
 // Agrupa las cantidades recibidas por OC → producto (estructura que consume el delta).
 function buildPoUpdates(items: any[]): Record<string, Record<string, number>> {
   const poUpdates: Record<string, Record<string, number>> = {};
@@ -119,6 +161,10 @@ const Receptions: CollectionConfig = {
         }
 
         if (data.items && Array.isArray(data.items)) {
+          // Debe ir ANTES del loop de validación: los guards F2-01/F2-06 y el descuento
+          // de la OC leen item.sourcePurchaseOrder, y por API puede llegar vacío.
+          await normalizeItemPurchaseOrders(data, originalDoc, req);
+
           for (const item of data.items) {
             const qty = Number(item.quantityReceived) || 0;
             const price = Number(item.price) || 0;
