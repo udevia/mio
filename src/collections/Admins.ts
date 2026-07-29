@@ -1,8 +1,8 @@
-import { CollectionAfterChangeHook, CollectionConfig } from "payload/types";
+import { CollectionAfterChangeHook, CollectionConfig, Field } from "payload/types";
 import { NewUser } from "../graphics/emails/new-user";
 import payload from "payload";
 import { ForgotPassword } from "../graphics/emails/forgot";
-import { crudAccess, userIsSuperAdmin, canEnterAdminPanel, anyOf, isOwnUser, can } from "../access";
+import { crudAccess, userIsSuperAdmin, canEnterAdminPanel, anyOf, isOwnUser, can, RBAC_ENABLED } from "../access";
 
 const afterChangeHook: CollectionAfterChangeHook = async ({
   doc, // full document data
@@ -28,6 +28,56 @@ const clearMustChangeOnSelfPassword: any = ({ data, req, operation, originalDoc 
   }
   return data;
 };
+
+// ========== Permisos previos a RBAC ==========
+// Mientras RBAC va apagado, el gateo real lo hacen estos flags por-admin (ver
+// access/legacy.ts). Los valores YA están en Mongo; hay que declarar el schema para que
+// Payload los devuelva en `req.user` (Mongoose no entrega paths fuera del schema).
+// Al activar RBAC estos campos dejan de leerse y se pueden borrar.
+const LEGACY_PERMISSION_GROUPS: { name: string; label: string }[] = [
+  { name: "products", label: "Productos" },
+  { name: "pages", label: "Páginas" },
+  { name: "categories", label: "Categorías" },
+  { name: "orders", label: "Órdenes" },
+  { name: "tags", label: "Etiquetas" },
+  { name: "users", label: "Usuarios y administradores" },
+  { name: "addresses", label: "Direcciones" },
+  { name: "payments", label: "Medios de pago" },
+  { name: "statusOrders", label: "Estados de orden" },
+  { name: "exchange", label: "Tasa de cambio" },
+  { name: "invoices", label: "Facturas" },
+];
+
+const legacyPermissionFields: Field[] = [
+  {
+    type: "group",
+    name: "menuConfig",
+    label: "Acceso a Colecciones (Menú)",
+    admin: {
+      condition: () => !RBAC_ENABLED,
+      description: "Módulos que este administrador ve en la barra lateral.",
+    },
+    fields: (["showInventory", "showSales", "showPurchasing", "showFinance", "showAI", "showUtils", "showAdmin"] as const).map(
+      (name): Field => ({ name, type: "checkbox", defaultValue: true })
+    ),
+  },
+  ...LEGACY_PERMISSION_GROUPS.map(
+    ({ name, label }): Field => ({
+      type: "group",
+      name,
+      label,
+      admin: { condition: () => !RBAC_ENABLED },
+      fields: [
+        {
+          type: "row",
+          fields: (["create", "read", "update", "delete"] as const).map(
+            (op): Field => ({ name: op, type: "checkbox", admin: { width: "25%" } })
+          ),
+        },
+      ],
+    })
+  ),
+];
 
 const Admins: CollectionConfig = {
   slug: "admins",
@@ -65,10 +115,14 @@ const Admins: CollectionConfig = {
       type: "relationship",
       relationTo: "roles",
       label: "Rol de acceso",
-      required: true,
+      // NO required mientras RBAC_ENABLED sea false: los admins existentes no tienen
+      // rol y un campo obligatorio rompería cualquier update sobre ellos (incluido el
+      // cambio de contraseña). Volver a required al activar RBAC. Ver access/index.ts.
+      required: RBAC_ENABLED,
       admin: {
         description:
           "Define qué puede ver y hacer este administrador en el panel.",
+        condition: () => RBAC_ENABLED,
       },
       // Solo un super-admin puede cambiar roles — evita auto-escalada de privilegios.
       access: {
@@ -86,6 +140,7 @@ const Admins: CollectionConfig = {
           "Si está activo, el usuario no puede operar hasta cambiar su contraseña temporal.",
       },
     },
+    ...legacyPermissionFields,
   ],
 };
 

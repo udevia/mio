@@ -48,6 +48,7 @@ import RequestLogs from "./collections/RequestLogs";
 import Counters from "./collections/Counters";
 import { withAuditHooks } from "./hooks/audit";
 import { withMenuVisibility } from "./access/applyMenu";
+import { withLegacyAccess } from "./access/legacy";
 import ServerLogsDashboard from "./components/ServerLogsDashboard";
 import ForcePasswordChange from "./components/ForcePasswordChange";
 import CreateUserView from "./components/CreateUserView";
@@ -56,7 +57,7 @@ import CxC from "./collections/CxC";
 import CxCPayments from "./collections/CxCPayments";
 import { ALLOWED_ORIGINS, CURRENT_BACKEND_URL } from "./config/domains";
 import POSGlobal from "./globals/POS";
-import CustomNav from "./components/CustomNav";
+import AfterNav from "./components/AfterNav";
 import KardexReportView from "./components/KardexReportView";
 import InventoryTransformer from './components/InventoryTransformer';
 import ReportingCentral from './components/ReportingCentral';
@@ -100,7 +101,9 @@ export default buildConfig({
     },
     components: {
       graphics: { Logo, Icon },
-      Nav: CustomNav,
+      // El nav custom (CustomNav) queda FUERA de este release: iba gateado por rol y
+      // RBAC va apagado. Se mantiene el nav por defecto de Payload + AfterNav, igual
+      // que en prod. Al activar RBAC, cambiar por `Nav: CustomNav` y quitar afterNavLinks.
       providers: [ForcePasswordChange],
       routes: [
         { path: '/kardex-report', Component: withTemplate(KardexReportView) },
@@ -118,12 +121,16 @@ export default buildConfig({
         { path: '/create-user', Component: CreateUserView },
         { path: '/change-password', Component: ChangeMyPasswordView },
       ],
+      afterNavLinks: [AfterNav],
     },
   },
   cors: corsOrigins,
   csrf: corsOrigins,
   rateLimit: { trustProxy: true },
-  collections: withMenuVisibility([
+  // withLegacyAccess va por FUERA: con RBAC apagado su gateo por flags viejos y su
+  // `hidden` por menuConfig deben ganarle a lo que puso withMenuVisibility. Con RBAC
+  // activo es un no-op y manda la matriz de roles.
+  collections: withLegacyAccess(withMenuVisibility([
     ...withAuditHooks([
       Users, Pages, Products, Media, Categories, Orders, Tags, Addresses, paymentsGateway, statusOrders,
       Exchange, Invoices, Admins, Vendedores, Supervisores, AgentConversations, Settings, Coupons,
@@ -136,7 +143,7 @@ export default buildConfig({
     AuditLogs, RequestLogs,
     // Contadores de secuencia (cambian en cada creación; no tiene sentido auditarlos)
     Counters,
-  ]),
+  ])),
   globals: [ POSGlobal ],
   typescript: { outputFile: path.resolve(__dirname, "payload-types.ts") },
   graphQL: { schemaOutputFile: path.resolve(__dirname, "generated-schema.graphql") },

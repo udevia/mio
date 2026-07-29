@@ -1,5 +1,5 @@
 import type { CollectionConfig } from "payload/types";
-import { hiddenByResource } from "./index";
+import { hiddenByResource, RBAC_ENABLED } from "./index";
 import { COLLECTION_RESOURCE, RESOURCE_GROUP } from "./screens";
 
 // Transform central: asigna group + hidden del menú a cada colección según su recurso
@@ -14,7 +14,10 @@ export function withMenuVisibility(cols: CollectionConfig[]): CollectionConfig[]
       admin: {
         ...(c.admin || {}),
         group: RESOURCE_GROUP[resource],
-        hidden: hiddenByResource(resource),
+        // Con RBAC apagado `hiddenByResource` no oculta nada; se sigue usando para no
+        // duplicar la lógica al reactivarlo. Excepción: `roles` se oculta, porque la
+        // matriz de permisos no gatea nada en este release y editarla confunde.
+        hidden: !RBAC_ENABLED && c.slug === "roles" ? () => true : hiddenByResource(resource),
       },
     };
   });

@@ -20,6 +20,16 @@ export const RESOURCES = [
 export type Resource = (typeof RESOURCES)[number];
 export type CrudOp = "create" | "read" | "update" | "delete";
 
+// ========== Kill switch de RBAC ==========
+// El release 1.3.0 sale a prod SIN la matriz de roles: los admins de prod no tienen
+// rol asignado y activarla los dejaría fuera del panel. Con RBAC apagado, todo admin
+// autenticado puede entrar y operar (comportamiento previo a esta línea de trabajo);
+// los checks de dueño/no-admin (ownReadOrStaff, loggedInOrCan) SIGUEN activos porque
+// son fixes de fuga de datos del storefront, no permisos de backoffice.
+// Para activar RBAC: poner true (o RBAC_ENABLED=true en el .env) y asegurar que TODO
+// admin tenga `role` asignado antes de desplegar. Ver PLAN-MATRIZ-ACCESO.md.
+export const RBAC_ENABLED = process.env.RBAC_ENABLED === "true";
+
 // ========== Cache de roles ==========
 // req.user.role puede llegar como id (string) o doc populado según depth.
 // Cache en memoria con TTL corto; se invalida activamente desde los hooks de Roles.
@@ -50,6 +60,8 @@ export async function resolveRole(user: any): Promise<any | null> {
 
 // ========== Checks base ==========
 export async function userIsSuperAdmin(user: any): Promise<boolean> {
+  // RBAC apagado: no hay jerarquía de roles → todo admin cuenta como super.
+  if (!RBAC_ENABLED) return Boolean(user && user.collection === "admins");
   const role = await resolveRole(user);
   return Boolean(role?.isSuperAdmin);
 }
@@ -64,6 +76,9 @@ export async function userCan(
   // nada (sí leer, para navegar y cambiarla). El cambio de su propia contraseña pasa
   // por el access `self` de Admins, que no usa userCan, así que no queda atrapado.
   if (op !== "read" && user.mustChangePassword === true) return false;
+  // RBAC apagado: cualquier admin autenticado opera todo (el bloqueo de contraseña
+  // temporal de arriba sí se mantiene, es parte del alta de usuarios).
+  if (!RBAC_ENABLED) return true;
   const role = await resolveRole(user);
   if (!role) return false;
   if (role.isSuperAdmin) return true;
@@ -83,6 +98,9 @@ export const isSuperAdmin: Access = async ({ req }) =>
 // Gate de entrada al panel admin (access.admin de la colección Admins).
 // Super-admin siempre; el resto según el flag canAccessAdminPanel del rol.
 export const canEnterAdminPanel: Access = async ({ req }) => {
+  // RBAC apagado: entra cualquier admin autenticado. Sin esto, los admins de prod
+  // (que no tienen `role`) quedarían bloqueados fuera del panel tras el deploy.
+  if (!RBAC_ENABLED) return Boolean(req?.user && req.user.collection === "admins");
   const role = await resolveRole(req?.user);
   if (!role) return false;
   return role.isSuperAdmin === true || role.canAccessAdminPanel === true;
@@ -176,6 +194,7 @@ export function hiddenByResource(resource: Resource) {
   return ({ user }: { user: any }): boolean => {
     if (!user) return false;
     if (user.collection && user.collection !== "admins") return true; // no-admins: fuera del panel
+    if (!RBAC_ENABLED) return false; // RBAC apagado: el menú no se gatea por rol
     const role = user?.role;
     if (!role) return false;
     if (role.isSuperAdmin) return false; // super ve todo
