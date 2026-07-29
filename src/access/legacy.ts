@@ -29,11 +29,18 @@ const flag = (group: string, op: string): Access =>
 
 // Semántica "permitir salvo que esté explícitamente en false", que traía Orders.
 const flagUnlessFalse = (group: string, op: string): Access =>
-  ({ req }) => {
-    const user: any = req?.user;
-    const staff = user?.collection === "admins" || user?.collection === "vendedores" || user?.collection === "supervisores";
-    if (!staff) return false;
-    return user?.[group]?.[op] !== false;
+  ({ req }) => (req?.user as any)?.[group]?.[op] !== false;
+
+// Las reglas de abajo describen SOLO a los admins: los flags viejos vivían en el doc del
+// admin y nunca gatearon al storefront ni a vendedores/supervisores. Para todo lo que no
+// sea un admin se delega al access que declara la colección en este release — que es lo
+// que necesita el front (crear su pedido, editar su propia orden, vendedor que asiste).
+// Sin esta delegación el checkout del storefront se rompía.
+const onlyAdmins = (legacy: Access, original?: Access): Access =>
+  async (args) => {
+    const user = (args as any)?.req?.user;
+    if (user?.collection !== "admins") return original ? original(args) : false;
+    return legacy(args);
   };
 
 // NO se replica el ocultado de menú por `menuConfig`. Payload le pasa a `admin.hidden`
@@ -70,23 +77,11 @@ export const LEGACY_RULES: Record<string, LegacyRule> = {
     access: {
       create: flagUnlessFalse("orders", "create"),
       update: flagUnlessFalse("orders", "update"),
-      delete: ({ req }) => (req?.user as any)?.collection === "admins",
+      delete: () => true,
     },
   },
   users: {
-    access: {
-      read: ({ req }) => {
-        const user: any = req?.user;
-        if (user?.collection === "vendedores") return true;
-        return Boolean(user?.users?.read);
-      },
-      update: ({ req }) => {
-        const user: any = req?.user;
-        if (user?.collection === "vendedores") return true;
-        return Boolean(user?.users?.update);
-      },
-      delete: flag("users", "delete"),
-    },
+    access: { read: flag("users", "read"), update: flag("users", "update"), delete: flag("users", "delete") },
   },
   addresses: {
     // read NO se toca: se conserva ownReadOrStaff (ver desviaciones arriba).
@@ -117,9 +112,10 @@ export function withLegacyAccess(cols: CollectionConfig[]): CollectionConfig[] {
   return cols.map((c) => {
     const rule = LEGACY_RULES[c.slug];
     if (!rule) return c;
-    return {
-      ...c,
-      access: { ...(c.access || {}), ...rule.access },
-    };
+    const access: any = { ...(c.access || {}) };
+    for (const [op, legacyFn] of Object.entries(rule.access)) {
+      access[op] = onlyAdmins(legacyFn as Access, (c.access as any)?.[op]);
+    }
+    return { ...c, access };
   });
 }
